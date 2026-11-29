@@ -571,6 +571,7 @@
   .hday-stat span { display: block; font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
   .hday-stat b { font: 500 13px 'DM Mono', monospace; }
   .hday-hab { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; color: var(--text-3); }
+  .hday-hab.extra { opacity: 0.6; }
   .hday-hab.on { color: var(--text); } .hday-hab b { margin-left: auto; color: #1D9E75; }
   .hday-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .hday-done { color: #1D9E75; } .hday-miss { color: var(--text-3); }
@@ -6109,6 +6110,8 @@ let _histRange  = '30d';
 let _histOffset = 0;            // windows back from today (‹ › stepper)
 let _histGroup  = 'habits';     // habits | weight | nutrition | drinks
 const _histMetric = { nutrition: 'calories', habits: 'all', activity: 'steps' };
+// Habits with "Count toward streak" off are tracked on their own but left out of overall numbers
+const countedHabits = () => _habits.filter(h => h.important !== false);
 const ACTIVITY_METRICS = {
   steps:    { label: 'Steps',          unit: '',       goal: 15000, goalWord: 'Goal' },
   active:   { label: 'Active calories', unit: ' kcal' },
@@ -6285,8 +6288,8 @@ function renderHistory() {
 function renderHistoryDayList(w) {
   const title = document.getElementById('histListTitle'), exp = document.getElementById('histExportBtn');
   const listEl = document.getElementById('historyList');
-  if (_histGroup === 'nutrition' || _histGroup === 'drinks') {
-    title.textContent = _histGroup === 'drinks' ? 'Drinks and meals this range' : 'Meals this range';
+  if (_histGroup === 'nutrition') {
+    title.textContent = 'Meals this range';
     exp.style.display = '';
     return renderHistoryList([...foodDaysIn(w.days)].reverse());
   }
@@ -6301,6 +6304,18 @@ function renderHistoryDayList(w) {
         <div class="day-card-right"><div class="day-card-kcal">${right}</div>${body ? `<div class="day-card-chevron" id="chev-${d}">▾</div>` : ''}</div>
       </div>${body ? `<div class="day-card-body" id="body-${d}">${body}</div>` : ''}</div>`;
 
+  if (_histGroup === 'drinks') {
+    title.textContent = 'Calories from drinks';
+    const rows = days.map(d => {
+      const ds = (_allFoods[d] || []).filter(f => f.isDrink);
+      if (!ds.length) return '';
+      const kcal = Math.round(ds.reduce((a, f) => a + (f.cal || 0), 0)), n = drinkTotal(_allFoods[d] || []);
+      const body = ds.map(f => `<div class="hday-hab on"><span class="hday-dot" style="background:var(--pink)"></span>${escapeHtml(f.name)}${(Number(f.servingMult) || 1) !== 1 ? ` × ${fmtServings(Number(f.servingMult))}` : ''}<b style="color:var(--text-2);font-weight:400">${Math.round(f.cal || 0)} kcal</b></div>`).join('');
+      return card(d, `${kcal} kcal`, `${n} drink${n === 1 ? '' : 's'}`, body);
+    }).filter(Boolean);
+    listEl.innerHTML = rows.join('') || '<div class="hday-empty">No drinks logged in this range.</div>';
+    return;
+  }
   if (_histGroup === 'activity') {
     const key = _histMetric.activity, m = ACTIVITY_METRICS[key];
     title.textContent = `${m.label} by day`;
@@ -6354,9 +6369,9 @@ function renderHistoryDayList(w) {
     if (focus) return d >= habitStartDate(focus) ? card(d, isHabitDone(focus, d) ? '<span class="hday-done">Done</span>' : '<span class="hday-miss">Not done</span>', '', '') : '';
     const active = _habits.filter(h => d >= habitStartDate(h));
     if (!active.length) return '';
-    const done = active.filter(h => isHabitDone(h, d));
-    const body = active.map(h => `<div class="hday-hab${isHabitDone(h, d) ? ' on' : ''}"><span class="hday-dot" style="background:${h.color || '#888'}"></span>${escapeHtml(h.name)}<b>${isHabitDone(h, d) ? '✓' : ''}</b></div>`).join('');
-    return card(d, `${done.length} of ${active.length}`, done.length === active.length ? 'All done' : '', body);
+    const counted = active.filter(h => h.important !== false), done = counted.filter(h => isHabitDone(h, d));
+    const body = active.map(h => `<div class="hday-hab${isHabitDone(h, d) ? ' on' : ''}${h.important === false ? ' extra' : ''}"><span class="hday-dot" style="background:${h.color || '#888'}"></span>${escapeHtml(h.name)}<b>${isHabitDone(h, d) ? '✓' : ''}</b></div>`).join('');
+    return card(d, counted.length ? `${done.length} of ${counted.length}` : '', counted.length && done.length === counted.length ? 'All done' : '', body);
   }).filter(Boolean);
   listEl.innerHTML = rows.join('') || '<div class="hday-empty">No habits tracked in this range.</div>';
 }
@@ -6393,14 +6408,14 @@ function renderHistHabitList(w) {
       <span class="hh-pct">${st.pct == null ? '—' : st.pct + '%'}</span>
     </button>`;
   };
-  const allSt = stat(_habits);
+  const allSt = stat(countedHabits());
   let html = row('all', 'All habits', '#3a7d44', habitIconSvg('check', '#fff', 18), '#3a7d44', allSt,
     `${allSt.full} of ${allSt.n} check-ins · ${calcHabitStreak()}d all-done streak`);
   _habits.forEach(h => {
     const st = stat([h]);
     const tile = `${h.color};background:linear-gradient(160deg, color-mix(in srgb, ${h.color} 70%, white), ${h.color})`;
     html += row(String(h.id), h.name, tile, habitIconSvg(h.icon || 'check', '#fff', 18), h.color, st,
-      st.n ? `${st.full} of ${st.n} days · ${habitStreak(h)}d streak` : 'Not started in this range');
+      (st.n ? `${st.full} of ${st.n} days · ${habitStreak(h)}d streak` : 'Not started in this range') + (h.important === false ? ' · not in overall' : ''));
   });
   el.innerHTML = html;
 }
@@ -6419,7 +6434,7 @@ function renderHistStats(w) {
   const hs = calcHabitStreak();
   set('statHabitStreak', hs > 0 ? `${hs}d` : '—');
   let done = 0, possible = 0;
-  _habits.forEach(h => { const s = habitStartDate(h); w.days.forEach(d => { if (d >= s) { possible++; done += habitScore(h, d); } }); });
+  countedHabits().forEach(h => { const s = habitStartDate(h); w.days.forEach(d => { if (d >= s) { possible++; done += habitScore(h, d); } }); });
   set('statCompletion', possible ? `${Math.round(done / possible * 100)}%` : '—');
   // Weight: latest overall, change across this range
   const allW = Object.keys(_weights).filter(d => _weights[d]).sort();
@@ -6469,7 +6484,7 @@ function renderHistChart(w) {
   // ── Habits: completion % per bucket ──
   if (_histGroup === 'habits') {
     const sel = _histMetric.habits;
-    const habits = sel === 'all' ? _habits : _habits.filter(h => String(h.id) === sel);
+    const habits = sel === 'all' ? countedHabits() : _habits.filter(h => String(h.id) === sel);
     titleEl.textContent = sel === 'all' ? 'All habits' : habits[0]?.name || 'Habit';
     if (!habits.length) { headEl.textContent = '—'; subEl.textContent = ''; return histEmpty('Add a habit on the Habits tab to see it here.'); }
     const pts = w.buckets.map(b => {
@@ -6637,7 +6652,8 @@ function renderHistChart(w) {
     const total = data.reduce((a, b) => a + b, 0);
     const weeks = Math.max(1, w.days.length / 7);
     headEl.textContent = `${total}`;
-    subEl.textContent = `drink${total === 1 ? '' : 's'} in this range · ${(total / weeks).toFixed(1)} per week`;
+    const alcKcal = Math.round(w.days.reduce((a, d) => a + (_allFoods[d] || []).filter(f => f.isDrink).reduce((x, f) => x + (f.cal || 0), 0), 0));
+    subEl.textContent = `drink${total === 1 ? '' : 's'} in this range · ${(total / weeks).toFixed(1)} per week${alcKcal ? ` · ${alcKcal.toLocaleString()} kcal from drinks` : ''}`;
     cfg = {
       type: 'bar',
       data: { labels, datasets: [{ data, backgroundColor: data.map(v => v > 0 ? 'rgba(212,83,126,0.75)' : 'rgba(212,83,126,0.12)'), borderRadius: 4, minBarLength: 2 }] },
