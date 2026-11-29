@@ -1,7 +1,7 @@
 const { query, ok, err } = require('./db');
 
 // Strength log: one row per exercise per session — sets × reps @ weight (lbs).
-// weight 0 = bodyweight.
+// weight 0 = bodyweight. unit 'sec' = timed sets (planks, holds): reps holds seconds.
 
 const num = (v, d = 0) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
 const int = (v, d = 0) => Math.round(num(v, d));
@@ -16,6 +16,7 @@ function clean(body) {
   if (body.reps !== undefined)        row.reps = Math.max(0, int(body.reps, 0));
   if (body.weight !== undefined)      row.weight = Math.max(0, Math.round(num(body.weight) * 10) / 10);
   if (body.note !== undefined)        row.note = String(body.note || '').slice(0, 200);
+  if (body.unit !== undefined)        row.unit = ['reps', 'sec', 'reps_side', 'sec_side'].includes(body.unit) ? body.unit : 'reps'; // sec: reps holds seconds; _side: number is per side
   return row;
 }
 

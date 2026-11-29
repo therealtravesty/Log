@@ -727,6 +727,7 @@
   .exercise-result-kcal-input:focus { font-size: 16px; border-color: rgba(0,0,0,0.3); }
   .exercise-result-actions { display: flex; gap: 8px; }
   .exercise-add-btn { height: 34px; padding: 0 12px; font-size: 13px; background: var(--surface); border: 0.5px solid var(--border-med); border-radius: var(--radius); cursor: pointer; color: var(--text-2); white-space: nowrap; }
+  .exercise-add-btn.on { color: var(--text); border-color: var(--text-3); }
   .exercise-add-btn:hover { background: var(--bg); color: var(--text); }
 
   /* Net calories */
@@ -920,10 +921,22 @@
   .lift-item-name { font-size: 14px; font-weight: 500; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .lift-item-sub { font-size: 12px; color: var(--text-2); font-family: 'DM Mono', monospace; margin-top: 3px; }
   .lift-pr { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 10px; background: var(--amber); color: #fff; font-family: 'DM Sans', system-ui, sans-serif; }
+  .lift-side { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 13px; color: var(--text); flex-wrap: wrap; }
+  .lift-side input { width: 16px; height: 16px; margin: 0; accent-color: var(--text); }
+  .lift-side span { font-size: 11px; color: var(--text-3); flex-basis: 100%; padding-left: 22px; margin-top: -2px; }
+  .lift-side-note { text-transform: none; letter-spacing: 0; margin-left: 4px; }
+  .lift-unit { display: flex; align-items: center; gap: 2px; height: 18px; margin-bottom: 4px; }
+  .lift-unit button:first-child { margin-left: -6px; }
+  .lift-unit button { font: inherit; font-size: 11px; line-height: 16px; letter-spacing: 0.05em; text-transform: uppercase; padding: 0 6px; border-radius: 6px; border: 0; background: none; color: var(--text-3); cursor: pointer; font-family: 'DM Mono', monospace; }
+  .lift-unit button.on { background: var(--text); color: var(--bg); }
+  .lift-photo-note { font-size: 12px; color: var(--text-3); margin-top: 8px; line-height: 1.4; }
+  .lift-alts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--text-2); }
+  .lift-alt { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 12px; border: 0.5px solid var(--border-med); background: var(--surface); color: var(--text); cursor: pointer; }
+  .lift-alts-hint { margin-top: 4px; font-size: 11px; }
   .lift-tag { font-size: 10px; padding: 2px 7px; border-radius: 10px; background: var(--bg); color: var(--text-3); border: 0.5px solid var(--border-med); font-weight: 400; }
   .lift-total { font-size: 12px; color: var(--text-3); font-family: 'DM Mono', monospace; margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--border); display: flex; justify-content: space-between; }
   .lift-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
-  .lift-form-grid label { display: block; font-size: 11px; color: var(--text-3); margin-bottom: 4px; font-family: 'DM Mono', monospace; text-transform: uppercase; letter-spacing: 0.05em; }
+  .lift-form-grid label { display: flex; align-items: center; height: 18px; font-size: 11px; color: var(--text-3); margin-bottom: 4px; font-family: 'DM Mono', monospace; text-transform: uppercase; letter-spacing: 0.05em; }
   .lift-form-grid input { width: 100%; height: 42px; font-size: 16px; padding: 0 10px; border: 0.5px solid var(--border-med); border-radius: var(--radius); background: var(--surface); color: var(--text); font-family: 'DM Mono', monospace; outline: none; box-sizing: border-box; }
   .lift-last { font-size: 12px; color: var(--text-2); margin-top: 8px; }
   .lift-recent { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 0.5px solid var(--border); cursor: pointer; }
@@ -1426,9 +1439,25 @@
       <div class="exercise-add-row" style="margin-top:12px;">
         <input class="exercise-input" id="liftQuery" placeholder="e.g. lat pulldown" autocomplete="off" oninput="renderLiftRecents()" onkeydown="if(event.key==='Enter'){event.preventDefault();liftLookup()}"/>
         <button class="exercise-add-btn" id="liftLookupBtn" onclick="liftLookup()">Look up</button>
-        <button class="exercise-add-btn" onclick="document.getElementById('liftCameraInput').click()" aria-label="Photo of the machine" style="display:flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</button>
+        <button class="exercise-add-btn" id="liftPhotoBtn" onclick="toggleLiftPhoto()" aria-label="Photo of the machine" style="display:flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</button>
       </div>
-      <input type="file" id="liftCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="liftFromPhoto(this)"/>
+      <input type="file" id="liftCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="addLiftPhotos(this)"/>
+      <input type="file" id="liftLibraryInput" accept="image/*" multiple style="display:none;" onchange="addLiftPhotos(this)"/>
+      <div id="liftPhotoPanel" style="display:none;margin-top:10px;">
+        <button class="scan-tile photo-one" onclick="document.getElementById('liftCameraInput').click()">
+          <svg viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span style="flex:1"><span class="pt-title">Add photos</span><span class="pt-sub">The machine, its instruction placard, or both. Up to 3.</span>
+            <span class="scan-links"><span class="pt-lib" onclick="event.stopPropagation(); document.getElementById('liftLibraryInput').click()">From Photos</span></span></span>
+        </button>
+        <div class="pkg-tray" id="liftPhotoTray" style="display:none;">
+          <div class="pkg-thumbs" id="liftPhotoThumbs"></div>
+          <textarea id="liftPhotoHint" class="photo-hint" rows="2" maxlength="200" autocomplete="off" placeholder="Optional: how you used it, e.g. &quot;seated, curling forward for abs&quot; or &quot;rope attachment, pulling to my face&quot;"></textarea>
+          <div class="pkg-actions">
+            <button class="sim-use" id="liftPhotoAddBtn" onclick="document.getElementById('liftCameraInput').click()">+ Add photo</button>
+            <button class="pill-btn" onclick="runLiftPhotoLookup()">Look up</button>
+          </div>
+        </div>
+      </div>
       <div class="search-hint" style="margin-top:6px;">Describe it, snap the machine, or pick one you've done before.</div>
       <div id="liftResult"></div>
       <div id="liftRecents" style="margin-top:14px;"></div>
@@ -7808,7 +7837,9 @@ let _liftChart = null;
 
 function normLift(r) {
   return { id: r.id, date: r.date, exercise: r.exercise || '', muscle_group: r.muscle_group || '',
-    sets: parseInt(r.sets) || 1, reps: parseInt(r.reps) || 0, weight: parseFloat(r.weight) || 0, note: r.note || '' };
+    sets: parseInt(r.sets) || 1, reps: parseInt(r.reps) || 0, weight: parseFloat(r.weight) || 0, note: r.note || '',
+    // unit column: 'reps' | 'sec' (reps holds seconds per set), with '_side' when the number is per side
+    unit: String(r.unit || '').startsWith('sec') ? 'sec' : 'reps', side: r.side != null ? !!r.side : /_side$/.test(String(r.unit || '')) };
 }
 
 async function loadLiftsFromServer() {
@@ -7828,9 +7859,15 @@ async function loadLiftsFromServer() {
 
 const liftKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const liftCmp = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id || 0) - (b.id || 0));
-const liftVol = l => (l.weight > 0 ? l.sets * l.reps * l.weight : 0);
+const liftVol = l => (l.weight > 0 && l.unit !== 'sec' ? l.sets * l.reps * l.weight * (l.side ? 2 : 1) : 0);
+const liftUnitCol = (unit, side) => (unit === 'sec' ? 'sec' : 'reps') + (side ? '_side' : '');
+const LIFT_SIDE_RE = /single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral|lunge|split squat|step[- ]?up|side plank|russian twist|bird dog|suitcase|alternating|each (side|arm|leg)/i;
+const liftSecFmt = s => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`);
+const LIFT_TIMED_RE = /plank|\bhold\b|hang\b|dead hang|wall sit|l[- ]?sit|hollow hold|farmer'?s? (carry|walk)|carry|isometric|bridge hold/i;
 const liftNum = n => (Math.round(n * 10) / 10).toLocaleString('en-US');
-const liftFmt = l => `${l.sets} × ${l.reps} @ ${l.weight > 0 ? liftNum(l.weight) + ' lbs' : 'BW'}`;
+const liftFmt = l => l.unit === 'sec'
+  ? `${l.sets} × ${liftSecFmt(l.reps)}${l.side ? '/side' : ''}${l.weight > 0 ? ' @ ' + liftNum(l.weight) + ' lbs' : ''}`
+  : `${l.sets} × ${l.reps}${l.side ? '/side' : ''} @ ${l.weight > 0 ? liftNum(l.weight) + ' lbs' : 'BW'}`;
 function liftDateStr() { return _liftDate || todayStr(); }
 function liftLocalDate(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function liftAgo(date) {
@@ -7885,7 +7922,7 @@ function renderLift() {
   const cardioMin = Math.round(wkEx.filter(e => !isStrengthSession(e)).reduce((a, e) => a + (e.moving_time || 0), 0) / 60);
   const sub = document.getElementById('liftSub');
   if (sub) sub.textContent = days
-    ? [`${days} workout day${days === 1 ? '' : 's'} this week`, wk.length ? `${liftNum(wk.reduce((a, l) => a + liftVol(l), 0))} lbs lifted` : '', cardioMin ? `${cardioMin} min cardio` : ''].filter(Boolean).join(' · ')
+    ? [`${days} workout day${days === 1 ? '' : 's'} this week`, liftTotalVol(wk) ? `${liftNum(liftTotalVol(wk))} lbs lifted` : '', cardioMin ? `${cardioMin} min cardio` : ''].filter(Boolean).join(' · ')
     : 'Nothing logged this week yet';
   renderCardio(date);
   renderCardioZones(date);
@@ -7900,16 +7937,16 @@ function renderLift() {
         ? '<div class="search-hint" style="margin:2px 0 0;">Garmin has the session. Add the exercises below to track weights.</div>'
         : `<div class="empty-msg" style="padding:6px 0;">No lifts logged ${isToday ? 'yet today' : 'this day'}</div>`;
     } else {
-      const total = items.reduce((a, l) => a + liftVol(l), 0);
+      const total = liftTotalVol(items);
       el.innerHTML = items.map(l => `<div class="lift-item">
           <div class="lift-item-main" onclick="openLiftProgress(${l.id})">
-            <div class="lift-item-name">${escapeHtml(l.exercise)}${isLiftPR(l) ? '<span class="lift-pr">PR</span>' : ''}${l.muscle_group ? `<span class="lift-tag">${escapeHtml(l.muscle_group)}</span>` : ''}</div>
-            <div class="lift-item-sub">${liftFmt(l)}${liftVol(l) ? ` · ${liftNum(liftVol(l))} lbs vol` : ''}</div>
+            <div class="lift-item-name">${escapeHtml(l.exercise)}${isLiftPR(l) ? '<span class="lift-pr">PR</span>' : ''}${liftTagFor(l) ? `<span class="lift-tag">${escapeHtml(liftTagFor(l))}</span>` : ''}</div>
+            <div class="lift-item-sub">${liftFmt(l)}${liftVol(l) && !isCoreLift(l) ? ` · ${liftNum(liftVol(l))} lbs vol` : ''}</div>
           </div>
           <button class="edit-btn" onclick="editLift(${l.id})" title="Edit">✎</button>
           <button class="del-btn" onclick="deleteLift(${l.id})" title="Remove">×</button>
         </div>`).join('') +
-        `<div class="lift-total"><span>${items.length} exercise${items.length === 1 ? '' : 's'} · ${liftNum(total)} lbs</span><button class="result-retry" style="font-size:12px;" onclick="saveLiftRoutine()">Save as routine</button></div>`;
+        `<div class="lift-total"><span>${items.length} exercise${items.length === 1 ? '' : 's'}${total ? ` · ${liftNum(total)} lbs` : ''}</span><button class="result-retry" style="font-size:12px;" onclick="saveLiftRoutine()">Save as routine</button></div>`;
     }
   }
   renderLiftRecents();
@@ -7973,6 +8010,12 @@ async function liftLookup() {
   await liftRemoteLookup({ query: q }, 'Looked up');
 }
 
+function pickLiftAlt(i) {
+  const d = _liftDraft, a = d?.alternatives?.[i];
+  if (!a) return;
+  const rest = [{ name: d.name, muscle_group: d.muscle_group }, ...d.alternatives.filter((_, j) => j !== i)];
+  openLiftForm({ ...d, name: a.name, muscle_group: a.muscle_group || '', note: '', source: liftsFor(a.name).length ? 'Previously logged' : 'Identified from photo', alternatives: rest });
+}
 function liftRelookup() {
   const q = _liftDraft?.query;
   if (q) liftRemoteLookup({ query: q }, 'Looked up');
@@ -7982,7 +8025,7 @@ async function liftRemoteLookup(payload, source) {
   const res = document.getElementById('liftResult');
   const btn = document.getElementById('liftLookupBtn');
   if (btn) btn.disabled = true;
-  res.innerHTML = `<div class="status-msg"><div class="spinner"></div>${payload.imageData ? 'Identifying the machine…' : 'Looking it up…'}</div>`;
+  res.innerHTML = `<div class="status-msg"><div class="spinner"></div>${payload.imageData || payload.images ? 'Identifying the machine…' : 'Looking it up…'}</div>`;
   try {
     const r = await fetch('/api/lift-lookup', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -7993,14 +8036,52 @@ async function liftRemoteLookup(payload, source) {
     try { data = JSON.parse(txt); } catch (_) { throw new Error(txt.slice(0, 150) || `Server error ${r.status}`); }
     if (!r.ok || data.error) throw new Error(data.error || `Server error ${r.status}`);
     const seen = liftsFor(data.name).length > 0;
-    openLiftForm({ name: data.name, muscle_group: data.muscle_group || '', source: seen ? 'Previously logged' : source, note: data.note || '', query: payload.query });
+    openLiftForm({ name: data.name, muscle_group: data.muscle_group || '', source: seen ? 'Previously logged' : source, note: data.note || '', query: payload.query,
+      photo: !!(payload.imageData || payload.images), alternatives: Array.isArray(data.alternatives) ? data.alternatives.filter(a => a && a.name).slice(0, 2) : [] });
+    return true;
   } catch (e) {
     res.innerHTML = `<div class="err-msg">Lookup failed: ${escapeHtml(e.message)}</div>`;
+    return false;
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
+// Photos work like food photos: add 1–3 (camera or library), an optional note, then Look up
+let _liftPhotos = [];
+function toggleLiftPhoto(force) {
+  const p = document.getElementById('liftPhotoPanel'); if (!p) return;
+  const open = force != null ? force : p.style.display === 'none';
+  p.style.display = open ? '' : 'none';
+  document.getElementById('liftPhotoBtn')?.classList.toggle('on', open);
+  if (!open) { _liftPhotos = []; renderLiftPhotoTray(); }
+}
+function addLiftPhotos(input) {
+  const files = [...(input.files || [])]; input.value = '';
+  _liftPhotos = [..._liftPhotos, ...files].slice(0, 3);
+  toggleLiftPhoto(true); renderLiftPhotoTray();
+}
+function removeLiftPhoto(i) { _liftPhotos.splice(i, 1); renderLiftPhotoTray(); }
+function renderLiftPhotoTray() {
+  const tray = document.getElementById('liftPhotoTray'); if (!tray) return;
+  tray.style.display = _liftPhotos.length ? 'block' : 'none';
+  document.getElementById('liftPhotoThumbs').innerHTML = _liftPhotos.map((f, i) =>
+    `<div class="pkg-thumb"><img src="${URL.createObjectURL(f)}" alt=""><button onclick="removeLiftPhoto(${i})" aria-label="Remove">×</button></div>`).join('');
+  document.getElementById('liftPhotoAddBtn').style.display = _liftPhotos.length >= 3 ? 'none' : '';
+  if (!_liftPhotos.length) { const h = document.getElementById('liftPhotoHint'); if (h) h.value = ''; }
+}
+async function runLiftPhotoLookup() {
+  if (!_liftPhotos.length) return;
+  try {
+    const canvases = await Promise.all(_liftPhotos.map(f => photoToCanvas(f, 1280)));
+    const images = canvases.map(cv => ({ data: cv.toDataURL('image/jpeg', 0.82).split(',')[1], mediaType: 'image/jpeg' }));
+    const hint = (document.getElementById('liftPhotoHint')?.value || '').trim().slice(0, 200);
+    const ok = await liftRemoteLookup({ images, query: hint || undefined }, 'Identified from photo');
+    if (ok) toggleLiftPhoto(false);
+  } catch (e) {
+    document.getElementById('liftResult').innerHTML = `<div class="err-msg">Couldn't read that photo: ${escapeHtml(e.message || 'try again')}</div>`;
+  }
+}
 async function liftFromPhoto(input) {
   const file = input.files?.[0];
   input.value = '';
@@ -8021,28 +8102,36 @@ function openLiftForm(d) {
   const hist = liftsFor(d.name).filter(l => !editing || l.id !== editing.id);
   const last = hist[hist.length - 1] || null;
   const prefill = editing || last;
+  const unit = d.unit || (prefill ? prefill.unit || 'reps' : LIFT_TIMED_RE.test(d.name) ? 'sec' : 'reps');
+  d.unit = unit;
+  const side = d.side != null ? d.side : prefill ? !!prefill.side : LIFT_SIDE_RE.test(d.name);
+  d.side = side;
   const best = Math.max(0, ...hist.map(l => l.weight));
-  const muscle = d.muscle_group || last?.muscle_group || '';
+  const muscle = liftTagFor({ exercise: d.name, muscle_group: d.muscle_group || last?.muscle_group || '' });
   const lastLine = !editing && last
     ? `<div class="lift-last">Last time: <b>${liftFmt(last)}</b> · ${liftAgo(last.date)}${best > 0 ? ` · Best ${liftNum(best)} lbs` : ''}</div>`
     : (!editing ? '<div class="lift-last">First time logging this one.</div>' : '');
   const target = !editing ? liftTarget(last, hist[hist.length - 2] || null, liftReadiness(liftDateStr())) : null;
+  if (target && last) { target.unit = target.unit || last.unit; target.side = last.side; }
   d.target = target;
   const targetBtn = target ? `<button class="lift-target" onclick="applyLiftTarget()">Target: <b>${liftFmt(target)}</b> — tap to use<span class="lift-target-why">${escapeHtml(target.why || '')}</span></button>` : '';
+  const alts = !editing && d.photo && (d.alternatives || []).length ? d.alternatives : [];
+  const photoLine = !editing && d.photo ? `<div class="lift-photo-note">${d.note ? escapeHtml(d.note) : ''}${alts.length ? `<div class="lift-alts">Not it? ${alts.map((a, i) => `<button class="lift-alt" onclick="pickLiftAlt(${i})">${escapeHtml(a.name)}</button>`).join('')}</div>` : ''}<div class="lift-alts-hint">Or type the name above and tap Look up.</div></div>` : '';
   const retry = !editing && d.source === 'Previously logged' && d.query
     ? '<button class="result-retry" onclick="liftRelookup()">Not it? Look it up</button>' : '';
   document.getElementById('liftResult').innerHTML = `<div class="result-card">
-      <input id="liftName" class="exercise-input" value="${escapeHtml(d.name)}" style="width:100%;box-sizing:border-box;font-weight:500;background:var(--surface);" aria-label="Exercise name"/>
+      <input id="liftExercise" name="lift-exercise" autocomplete="off" autocorrect="off" spellcheck="false" data-form-type="other" class="exercise-input" value="${escapeHtml(d.name)}" style="width:100%;box-sizing:border-box;font-weight:500;background:var(--surface);" aria-label="Exercise name"/>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;">
         <span class="result-source-badge">${escapeHtml(editing ? 'Editing' : d.source || 'Looked up')}</span>
         ${muscle ? `<span class="lift-tag">${escapeHtml(muscle)}</span>` : ''}${retry}
       </div>
-      ${lastLine}${targetBtn}
+      ${photoLine}${lastLine}${targetBtn}
       <div class="lift-form-grid">
         <div><label for="liftSets">Sets</label><input id="liftSets" type="number" inputmode="numeric" min="1" value="${prefill ? prefill.sets : 3}"/></div>
-        <div><label for="liftReps">Reps</label><input id="liftReps" type="number" inputmode="numeric" min="1" value="${prefill ? prefill.reps : 10}"/></div>
-        <div><label for="liftWeight">Lbs</label><input id="liftWeight" type="number" inputmode="decimal" min="0" step="2.5" placeholder="BW" value="${prefill && prefill.weight > 0 ? prefill.weight : ''}"/></div>
+        <div><span class="lift-unit" role="group" aria-label="Count reps or seconds"><button type="button" class="${unit === 'sec' ? '' : 'on'}" onclick="setLiftUnit('reps')">Reps</button><button type="button" class="${unit === 'sec' ? 'on' : ''}" onclick="setLiftUnit('sec')">Sec</button></span><input id="liftReps" type="number" inputmode="numeric" min="1" aria-label="${unit === 'sec' ? 'Seconds per set' : 'Reps'}" value="${prefill && (prefill.unit || 'reps') === unit ? prefill.reps : unit === 'sec' ? 30 : 10}"/></div>
+        <div><label for="liftWeight">Lbs<span class="lift-side-note" id="liftSideNote"${side ? '' : ' style="display:none"'}>each</span></label><input id="liftWeight" type="number" inputmode="decimal" min="0" step="2.5" placeholder="BW" value="${prefill && prefill.weight > 0 ? prefill.weight : ''}"/></div>
       </div>
+      <label class="lift-side"><input type="checkbox" id="liftSide" ${side ? 'checked' : ''} onchange="_liftDraft.side = this.checked; document.getElementById('liftSideNote').style.display = this.checked ? '' : 'none'"/> Each side <span>one arm or leg at a time, or alternating (e.g. 30 per side)</span></label>
       <div class="result-actions">
         <button class="confirm-btn" id="liftSaveBtn" onclick="saveLift()">${editing ? 'Save changes' : '+ Add to workout'}</button>
         <button class="discard-btn" onclick="closeLiftForm()">Cancel</button>
@@ -8051,6 +8140,15 @@ function openLiftForm(d) {
   document.getElementById('liftResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+function setLiftUnit(u) {
+  const d = _liftDraft; if (!d || d.unit === u) return;
+  const vals = ['liftSets', 'liftReps', 'liftWeight'].map(id => document.getElementById(id)?.value);
+  d.unit = u;
+  const nm = document.getElementById('liftExercise')?.value; if (nm) d.name = nm;
+  openLiftForm(d);
+  ['liftSets', 'liftWeight'].forEach((id, i) => { const el = document.getElementById(id); if (el) el.value = vals[i ? 2 : 0]; });
+  const r = document.getElementById('liftReps'); if (r) r.value = u === 'sec' ? 30 : 10;
+}
 function closeLiftForm() {
   _liftDraft = null;
   const r = document.getElementById('liftResult');
@@ -8060,12 +8158,13 @@ function closeLiftForm() {
 async function saveLift() {
   const d = _liftDraft;
   if (!d) return;
-  const name = (document.getElementById('liftName')?.value || '').trim();
+  const name = (document.getElementById('liftExercise')?.value || '').trim();
   if (!name) { showToast('Add an exercise name'); return; }
   const sets = Math.max(1, parseInt(document.getElementById('liftSets').value) || 1);
   const reps = parseInt(document.getElementById('liftReps').value) || 0;
   const weight = Math.max(0, parseFloat(document.getElementById('liftWeight').value) || 0);
-  if (reps < 1) { showToast('Add reps'); return; }
+  const unit = d.unit === 'sec' ? 'sec' : 'reps', side = !!document.getElementById('liftSide')?.checked, unitCol = liftUnitCol(unit, side);
+  if (reps < 1) { showToast(unit === 'sec' ? 'Add seconds' : 'Add reps'); return; }
   // Keep one name per exercise so progress stays together
   const existing = liftExerciseIndex().find(l => liftKey(l.exercise) === liftKey(name));
   const exercise = existing ? existing.exercise : name;
@@ -8074,14 +8173,14 @@ async function saveLift() {
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   try {
     if (d.editId) {
-      await api(`lifts?id=${d.editId}`, { method: 'PATCH', body: { exercise, muscle_group, sets, reps, weight } });
+      await api(`lifts?id=${d.editId}`, { method: 'PATCH', body: { exercise, muscle_group, sets, reps, weight, unit: unitCol } });
       const row = _lifts.find(l => l.id === d.editId);
-      if (row) Object.assign(row, { exercise, muscle_group, sets, reps, weight });
+      if (row) Object.assign(row, { exercise, muscle_group, sets, reps, weight, unit, side });
       showToast('Updated');
     } else {
-      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date: liftDateStr(), exercise, muscle_group, sets, reps, weight } });
+      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol } });
       const saved = Array.isArray(res) ? res[0] : res;
-      const entry = normLift({ id: (saved && saved.id) || Date.now(), date: liftDateStr(), exercise, muscle_group, sets, reps, weight });
+      const entry = normLift({ id: (saved && saved.id) || Date.now(), date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol });
       _lifts.push(entry);
       showToast(isLiftPR(entry) ? `New PR — ${liftNum(weight)} lbs on ${exercise}` : `Logged ${exercise}`);
     }
@@ -8136,6 +8235,7 @@ function showLiftProgress(name) {
   let runMax = 0;
   sessions.forEach((s, i) => { s.pr = i > 0 && s.top > 0 && s.top > runMax; runMax = Math.max(runMax, s.top); });
   const bodyweight = runMax === 0;
+  const timed = hist[hist.length - 1].unit === 'sec', rw = timed ? 'sec' : 'reps';
   const best = sessions.reduce((b, s) => (bodyweight ? s.topReps : s.top) > (bodyweight ? b.topReps : b.top) ? s : b, sessions[0]);
   const bestVol = sessions.reduce((b, s) => (bodyweight ? s.reps : s.vol) > (bodyweight ? b.reps : b.vol) ? s : b, sessions[0]);
   const shortDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -8144,8 +8244,8 @@ function showLiftProgress(name) {
   document.getElementById('liftProgressTitle').textContent = hist[hist.length - 1].exercise;
   document.getElementById('liftProgressBody').innerHTML = `
     <div class="lift-stats">
-      <div class="lift-stat"><div class="lift-stat-v">${bodyweight ? best.topReps + ' reps' : liftNum(best.top) + ' lbs'}</div><div class="lift-stat-l">Best · ${shortDate(best.date)}</div></div>
-      <div class="lift-stat"><div class="lift-stat-v">${bodyweight ? bestVol.reps : liftNum(bestVol.vol)}</div><div class="lift-stat-l">${bodyweight ? 'Most reps' : 'Top volume'} · ${shortDate(bestVol.date)}</div></div>
+      <div class="lift-stat"><div class="lift-stat-v">${bodyweight ? (timed ? liftSecFmt(best.topReps) : best.topReps + ' reps') : liftNum(best.top) + ' lbs'}</div><div class="lift-stat-l">Best · ${shortDate(best.date)}</div></div>
+      <div class="lift-stat"><div class="lift-stat-v">${bodyweight ? bestVol.reps : liftNum(bestVol.vol)}</div><div class="lift-stat-l">${bodyweight ? (timed ? 'Most time' : 'Most reps') : 'Top volume'} · ${shortDate(bestVol.date)}</div></div>
       <div class="lift-stat"><div class="lift-stat-v">${sessions.length}</div><div class="lift-stat-l">Session${sessions.length === 1 ? '' : 's'}${prCount ? ` · ${prCount} PR${prCount === 1 ? '' : 's'}` : ''}</div></div>
     </div>
     <div class="chart-wrap" style="height:210px;"><canvas id="liftProgressChart"></canvas></div>
@@ -8172,10 +8272,10 @@ function showLiftProgress(name) {
       data: {
         labels: shown.map(s => shortDate(s.date)),
         datasets: [
-          { type: 'line', label: bodyweight ? 'Most reps in a set' : 'Heaviest (lbs)', data: shown.map(s => bodyweight ? s.topReps : s.top), yAxisID: 'y',
+          { type: 'line', label: bodyweight ? (timed ? 'Longest set (sec)' : 'Most reps in a set') : 'Heaviest (lbs)', data: shown.map(s => bodyweight ? s.topReps : s.top), yAxisID: 'y',
             borderColor: '#378ADD', backgroundColor: '#378ADD', borderWidth: 2, cubicInterpolationMode: 'monotone', order: 1,
             pointRadius: shown.map(s => (s.pr ? 5 : 3)), pointBackgroundColor: shown.map(s => (s.pr ? '#EF9F27' : '#378ADD')) },
-          { type: 'bar', label: bodyweight ? 'Total reps' : 'Volume (lbs)', data: shown.map(s => bodyweight ? s.reps : s.vol), yAxisID: 'y1',
+          { type: 'bar', label: bodyweight ? (timed ? 'Total seconds' : 'Total reps') : 'Volume (lbs)', data: shown.map(s => bodyweight ? s.reps : s.vol), yAxisID: 'y1',
             backgroundColor: 'rgba(239,159,39,0.28)', borderRadius: 4, order: 2 },
         ],
       },
@@ -8432,6 +8532,22 @@ function renderLiftReadiness(date) {
   el.innerHTML = `<div class="lift-ready ${r.level}"><b>${head}</b><span>${escapeHtml(why)}</span></div>`;
 }
 
+
+// Which part of the core an exercise targets (shown instead of a generic "Core" tag)
+function coreTarget(name) {
+  const n = String(name || '').toLowerCase();
+  if (/back extension|hyperextension|superman|bird dog/.test(n)) return 'Lower back';
+  if (/oblique|russian twist|wood ?chop|side plank|side bend|pallof|windshield/.test(n)) return 'Obliques';
+  if (/plank|dead ?bug|hollow|ab wheel|rollout|stir the pot|bear crawl/.test(n)) return 'Deep core';
+  if (/tuck|knee raise|leg raise|reverse crunch|flutter|scissor|v[- ]?up|toes to bar|hanging/.test(n)) return 'Lower abs';
+  if (/sit[- ]?up/.test(n)) return 'Abs + hip flexors';
+  if (/crunch/.test(n)) return 'Upper abs';
+  return null;
+}
+function isCoreLift(l) { return /^core$/i.test(String(l.muscle_group || '').trim()) || !!coreTarget(l.exercise); }
+function liftTagFor(l) { return (isCoreLift(l) && coreTarget(l.exercise || l.name)) || l.muscle_group || ''; }
+// Daily/weekly "lbs" totals skip core work: weight-stack ab machines inflate them
+function liftTotalVol(list) { return list.reduce((a, l) => a + (isCoreLift(l) ? 0 : liftVol(l)), 0); }
 const liftStep = w => (w < 50 ? 2.5 : 5);
 // Big multi-joint lifts work in 6–8 reps during a cut; everything else stays at 10–12.
 const LIFT_ISOLATION_RE = /tricep|curl|\bfly|flye|raise|kickback|extension|pushdown|crunch|calf|shrug|pec deck|face pull/i;
@@ -8444,6 +8560,13 @@ function liftIsWarmup(l) { return LIFT_WARMUP_RE.test(String(l.exercise || '')) 
 // Main lifts: 6–8 reps, add weight at 8 and drop 2 reps. Others: 10–12, add weight at 12 and drop to 10.
 function liftTarget(last, prev, readiness) {
   if (!last) return null;
+  if (last.unit === 'sec') {
+    const same = { sets: last.sets, reps: last.reps, weight: last.weight, unit: 'sec' };
+    if (readiness && readiness.level === 'easy') return { ...same, reps: Math.max(10, Math.round(last.reps * 0.85 / 5) * 5), why: 'Shorter holds today: recovery is low (' + readiness.flags.join(', ') + ')' };
+    if (readiness && readiness.level === 'hold') return { ...same, why: 'Match last time: ' + readiness.flags[0] };
+    const add = last.reps >= 60 ? 10 : 5;
+    return { ...same, reps: last.reps + add, why: `Hold ${add} seconds longer per set` };
+  }
   const compound = liftIsCompound(last.exercise);
   const same = { sets: last.sets, reps: last.reps, weight: last.weight };
   if (readiness && readiness.level === 'easy') {
@@ -8523,7 +8646,9 @@ const BODY_RULES = [
   [/squat|leg press|hack|lunge|step[- ]?up|wall sit/, ['quads', 'glutes'], ['hamstrings']],
   [/adduct/, ['quads'], []],
   [/russian twist|oblique|woodchop|side plank|wood chop/, ['obliques'], ['abs']],
-  [/crunch|sit[- ]?up|plank|\babs?\b|leg raise|knee raise|hanging|ab wheel|rollout|dead bug|hollow/, ['abs'], ['obliques']],
+  [/bird dog/, ['lowerBack'], ['abs', 'glutes']],
+  [/pallof|windshield|side bend/, ['obliques'], ['abs']],
+  [/crunch|sit[- ]?up|plank|\babs?\b|leg raise|knee raise|tuck|hanging|ab wheel|rollout|dead ?bug|hollow|v[- ]?up|flutter|scissor|toes to bar/, ['abs'], ['obliques']],
   [/farmer|wrist|grip/, ['forearms'], ['traps']],
 ];
 const BODY_GROUP_FALLBACK = { chest: ['chest'], back: ['lats', 'upperBack'], shoulders: ['shoulders'], biceps: ['biceps'], triceps: ['triceps'],
@@ -8605,7 +8730,7 @@ function renderLiftMuscles(date) {
       !d ? 'Nothing logged for this muscle yet.' : full.map(x => `${escapeHtml(x.exercise)} ${fmt(x.sets)}`).join(' · ')
       + (half.length ? `${full.length ? '<br>' : ''}+ half credit from ${half.map(x => escapeHtml(x.exercise)).join(', ')} (${fmt(half.reduce((a, x) => a + x.sets, 0))})` : '')}</div>`;
   } else if (!week && dayLifts.length) {
-    const prim = BODY_GROUPS.map(([g, ks]) => [g, dayLifts.filter(l => liftRegions(l).p.some(k => ks.includes(k))).reduce((a, l) => a + l.sets, 0)]).filter(x => x[1]);
+    const prim = BODY_GROUPS.flatMap(([g, ks]) => g === 'Core' ? [['Abs', ['abs']], ['Obliques', ['obliques']]] : [[g, ks]]).map(([g, ks]) => [g, dayLifts.filter(l => liftRegions(l).p.some(k => ks.includes(k))).reduce((a, l) => a + l.sets, 0)]).filter(x => x[1]);
     const sec = Object.keys(data).filter(k => !data[k].primary).map(k => BODY_LABELS[k].toLowerCase());
     const total = dayLifts.reduce((a, l) => a + l.sets, 0);
     detail = `<div class="bm-detail"><div class="t"><span>${dayName}</span><span>${total} sets</span></div><b>Primary:</b> ${prim.map(([g, n]) => `${g} ${n}`).join(' · ')}${sec.length ? `<br><b>Secondary:</b> ${sec.join(', ').replace(/^./, c => c.toUpperCase())}` : ''}<div class="bm-hint">Tap a muscle for details</div></div>`;
@@ -8670,10 +8795,12 @@ async function logLiftRoutine(i) {
       const last = hist[hist.length - 1];
       const exercise = last ? last.exercise : x.exercise;
       const muscle_group = x.muscle_group || last?.muscle_group || '';
-      const sets = last ? last.sets : 3, reps = last ? last.reps : 10, weight = last ? last.weight : 0;
-      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date, exercise, muscle_group, sets, reps, weight } });
+      const unit = last ? last.unit || 'reps' : LIFT_TIMED_RE.test(exercise) ? 'sec' : 'reps';
+      const sets = last ? last.sets : 3, reps = last ? last.reps : unit === 'sec' ? 30 : 10, weight = last ? last.weight : 0;
+      const unitCol = liftUnitCol(unit, last ? last.side : LIFT_SIDE_RE.test(exercise));
+      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date, exercise, muscle_group, sets, reps, weight, unit: unitCol } });
       const saved = Array.isArray(res) ? res[0] : res;
-      _lifts.push(normLift({ id: (saved && saved.id) || Date.now() + added, date, exercise, muscle_group, sets, reps, weight }));
+      _lifts.push(normLift({ id: (saved && saved.id) || Date.now() + added, date, exercise, muscle_group, sets, reps, weight, unit: unitCol }));
       added++;
     }
     showToast(`Logged ${r.name} at last time's numbers — tap ✎ to change any`);

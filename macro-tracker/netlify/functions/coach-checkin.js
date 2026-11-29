@@ -117,7 +117,9 @@ const BODY_RULES = [
   [/squat|leg press|hack|lunge|step[- ]?up|wall sit/, ['quads', 'glutes'], ['hamstrings']],
   [/adduct/, ['quads'], []],
   [/russian twist|oblique|woodchop|side plank|wood chop/, ['obliques'], ['abs']],
-  [/crunch|sit[- ]?up|plank|\babs?\b|leg raise|knee raise|hanging|ab wheel|rollout|dead bug|hollow/, ['abs'], ['obliques']],
+  [/bird dog/, ['lowerBack'], ['abs', 'glutes']],
+  [/pallof|windshield|side bend/, ['obliques'], ['abs']],
+  [/crunch|sit[- ]?up|plank|\babs?\b|leg raise|knee raise|tuck|hanging|ab wheel|rollout|dead ?bug|hollow|v[- ]?up|flutter|scissor|toes to bar/, ['abs'], ['obliques']],
   [/farmer|wrist|grip/, ['forearms'], ['traps']],
 ];
 const BODY_GROUP_FALLBACK = { chest: ['chest'], back: ['lats', 'upperBack'], shoulders: ['shoulders'], biceps: ['biceps'], triceps: ['triceps'],
@@ -328,9 +330,10 @@ exports.handler = async (event) => {
     // ── Strength log (Lift tab): sets x reps @ weight per exercise per session ──
     const strengthLines = (() => {
       const lifts = (liftRows || []).filter(l => l.date <= today && l.exercise)
-        .map(l => ({ ...l, sets: parseInt(l.sets) || 1, reps: parseInt(l.reps) || 0, weight: parseFloat(l.weight) || 0 }));
+        .map(l => ({ ...l, sets: parseInt(l.sets) || 1, reps: parseInt(l.reps) || 0, weight: parseFloat(l.weight) || 0,
+          side: /_side$/.test(String(l.unit || '')), unit: String(l.unit || '').startsWith('sec') ? 'sec' : 'reps' }));
       if (!lifts.length) return ['- Nothing logged in the Lift tab yet'];
-      const vol = l => (l.weight > 0 ? l.sets * l.reps * l.weight : 0);
+      const vol = l => (l.weight > 0 && l.unit !== 'sec' ? l.sets * l.reps * l.weight * (l.side ? 2 : 1) : 0);
       const fmtN = n => Math.round(n).toLocaleString('en-US');
       const out = [];
       const wk = [0, 1, 2, 3].map(i => {
@@ -357,7 +360,7 @@ exports.handler = async (event) => {
       const groups = {};
       lifts.forEach(l => (groups[key(l.exercise)] = groups[key(l.exercise)] || []).push(l));
       const from8 = addDays(today, -55);
-      const fmt = l => `${l.sets}x${l.reps} @ ${l.weight > 0 ? l.weight + ' lbs' : 'bodyweight'}`;
+      const fmt = l => (l.unit === 'sec' ? `${l.sets}x${l.reps} seconds` : `${l.sets}x${l.reps}`) + (l.side ? ' per side' : '') + (l.weight > 0 ? ` @ ${l.weight} lbs${l.side ? ' each' : ''}` : l.unit === 'sec' ? '' : ' @ bodyweight');
       const perEx = Object.values(groups).filter(g => g.some(l => l.date >= from8)).map(g => {
         const byDate = {};
         g.forEach(l => { const s = byDate[l.date] || (byDate[l.date] = { top: 0, reps: 0, last: l }); s.top = Math.max(s.top, l.weight); s.reps = Math.max(s.reps, l.reps); s.last = l; });
@@ -365,7 +368,8 @@ exports.handler = async (event) => {
         const recent = dates.filter(d => d >= from8);
         const latestD = dates[dates.length - 1], latest = byDate[latestD], first = byDate[recent[0]];
         const bw = dates.every(d => byDate[d].top === 0);
-        const m = s => (bw ? s.reps : s.top), unit = bw ? ' reps' : ' lbs';
+        const timed = g[g.length - 1].unit === 'sec';
+        const m = s => (bw ? s.reps : s.top), unit = bw ? (timed ? ' seconds per set' : ' reps') : ' lbs';
         const trend = recent.length < 2 ? 'only one session in this window'
           : m(latest) > m(first) ? `best set up from ${m(first)} to ${m(latest)}${unit} since ${recent[0]}`
           : m(latest) < m(first) ? `best set down from ${m(first)} to ${m(latest)}${unit} since ${recent[0]}`

@@ -19,33 +19,63 @@ exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Use POST' });
 
   try {
-    const { query, imageData, mediaType, known } = JSON.parse(event.body || '{}');
+    const body = JSON.parse(event.body || '{}');
+    const { query, known } = body;
+    // One photo (imageData) or up to 3 (images: [{ data, mediaType }])
+    const imgs = (Array.isArray(body.images) ? body.images : body.imageData ? [{ data: body.imageData, mediaType: body.mediaType }] : [])
+      .filter(i => i && i.data).slice(0, 3);
+    const imageData = imgs.length > 0;
     if (!query && !imageData) return json(400, { error: 'Describe the exercise or add a photo' });
-    if (imageData && imageData.length > 5 * 1024 * 1024) return json(413, { error: 'Photo too large — try again' });
+    if (imgs.reduce((a, i) => a + i.data.length, 0) > 5.5 * 1024 * 1024) return json(413, { error: 'Photos too large — try fewer' });
 
     const knownList = (Array.isArray(known) ? known : []).map(s => String(s).slice(0, 80)).slice(0, 150);
 
+    const photoSteps = `${imgs.length > 1 ? `There are ${imgs.length} photos of the same equipment (e.g. the machine and its placard).` : 'The photo shows gym equipment, possibly with an instruction placard.'}${query ? ` The user adds: "${query}" (trust this over your own guess).` : ''}
+Work it out in this order before naming anything:
+1. Read any placard, label or sticker text. If it names the exercise or shows a diagram of the movement, that decides it.
+2. Look at how a person sits or stands on it: upright seat, reclined seat, lying flat, kneeling, standing.
+3. Look at where it touches the body: pads on the chest or over the shoulders, handles beside the head, a foot platform, a pad behind the ankles or on the thighs, a back pad.
+4. Then name the exercise those clues point to. Common mix-ups to avoid:
+   - Ab crunch machine (seated upright, pads on the chest or handles by the head, you curl the torso forward) vs leg press (reclined seat with a large foot platform you push with your legs). No foot platform means it is not a leg press.
+   - Torso rotation machine (seat with a chest pad, you twist side to side) vs ab crunch.
+   - Leg extension (pad on the front of the shins, seated) vs seated leg curl (pad behind the ankles, a second pad on the thighs).
+   - Hip abductor/adductor (seated, pads on the outer or inner knees) vs leg press.
+   - Chest press vs shoulder press (handles at chest height vs at shoulder height pressing up) vs seated row (chest pad, handles you pull).
+   - Pec deck fly vs rear delt fly (the same machine; facing the pad = rear delt).
+If the machine does more than one exercise, give the most likely one as "name" and the others as "alternatives".`;
+
     const instructions = `You identify strength-training exercises for a workout log.
-${imageData
-  ? `The photo shows gym equipment (a machine, cable station, bench, rack or free weights), possibly with an instruction placard.${query ? ` The user adds: "${query}".` : ''} Identify the exercise it is used for. Read any brand or placard text that names the exercise. If the machine supports several exercises, give the most common one.`
-  : `The user did this exercise: "${query}".`}
+${imageData ? photoSteps : `The user did this exercise: "${query}".`}
 
-${knownList.length ? `Exercises already in their log:\n${knownList.map(n => `- ${n}`).join('\n')}\nIf it is the same exercise as one of these (same movement and equipment), return that EXACT name so their history stays together.` : ''}
+${knownList.length ? `Exercises already in their log:\n${knownList.map(n => `- ${n}`).join('\n')}\nIf it is clearly the same exercise as one of these (same movement and equipment), return that EXACT name so their history stays together. Never pick one of these just because it is in the list.` : ''}
 
-Otherwise use a standard gym name in Title Case with the equipment when it matters, e.g. "Incline Dumbbell Press", "Lat Pulldown", "Seated Cable Row", "Leg Press", "Barbell Back Squat", "Pec Deck Fly". No brand names, sets, reps or weights in the name.
+Otherwise use a standard gym name in Title Case with the equipment when it matters, e.g. "Incline Dumbbell Press", "Lat Pulldown", "Seated Cable Row", "Ab Crunch Machine", "Torso Rotation Machine", "Pec Deck Fly". No brand names, sets, reps or weights in the name.
 
 Return ONLY raw JSON, no markdown:
-{"name":"...","muscle_group":"one of: Chest, Back, Shoulders, Biceps, Triceps, Legs, Glutes, Core, Full Body","equipment":"Machine | Cable | Barbell | Dumbbell | Bodyweight | Kettlebell | Other","note":"one short sentence on how you identified it"}`;
+{"name":"...","muscle_group":"one of: Chest, Back, Shoulders, Biceps, Triceps, Legs, Glutes, Core, Full Body","equipment":"Machine | Cable | Barbell | Dumbbell | Bodyweight | Kettlebell | Other","note":"one short sentence naming the clue that decided it (placard text, foot platform, chest pad...)","alternatives":[${imageData ? '{"name":"...","muscle_group":"..."}' : ''}]}
+${imageData ? 'Give up to 2 alternatives: the next most likely exercises for this equipment. Use [] if you are sure.' : 'Use [] for alternatives.'}`;
 
     const content = imageData
-      ? [{ type: 'image', source: { type: 'base64', media_type: mediaType || 'image/jpeg', data: imageData } }, { type: 'text', text: instructions }]
+      ? [...imgs.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType || 'image/jpeg', data: i.data } })), { type: 'text', text: instructions }]
       : instructions;
 
-    const res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 300, messages: [{ role: 'user', content }] }),
-    });
+    // Photos go to the stronger vision model; typed names stay on the fast one
+    const models = imageData ? ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001'] : ['claude-haiku-4-5-20251001'];
+    let res;
+    // Stay inside the 26s function limit: ~15s for the photo model, the rest for the fallback
+    const budgets = imageData ? [15000, 9000] : [22000];
+    let lastErr;
+    for (let i = 0; i < models.length; i++) {
+      try {
+        res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({ model: models[i], max_tokens: 400, messages: [{ role: 'user', content }] }),
+        }, budgets[i]);
+        if (res.ok) break;
+      } catch (e) { lastErr = e; res = null; }
+    }
+    if (!res) throw lastErr || new Error('Lookup failed');
     if (!res.ok) return json(500, { error: `API error ${res.status}: ${(await res.text()).slice(0, 200)}` });
 
     const data = await res.json();
@@ -65,6 +95,9 @@ Return ONLY raw JSON, no markdown:
       muscle_group: parsed.muscle_group || '',
       equipment: parsed.equipment || '',
       note: parsed.note || '',
+      alternatives: (Array.isArray(parsed.alternatives) ? parsed.alternatives : [])
+        .filter(a => a && a.name && norm(a.name) !== norm(parsed.name)).slice(0, 2)
+        .map(a => ({ name: String(knownList.find(k => norm(k) === norm(a.name)) || a.name).slice(0, 80), muscle_group: a.muscle_group || '' })),
     });
   } catch (e) {
     return json(500, { error: e.name === 'AbortError' ? 'Request timed out — try again' : e.message });
