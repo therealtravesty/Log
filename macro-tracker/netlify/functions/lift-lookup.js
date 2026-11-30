@@ -21,6 +21,8 @@ exports.handler = async (event) => {
   try {
     const body = JSON.parse(event.body || '{}');
     const { query, known } = body;
+    // Names the user already said it isn't ("Not it? Look it up")
+    const notThese = (Array.isArray(body.exclude) ? body.exclude : []).map(s => String(s).slice(0, 80)).slice(0, 5);
     // One photo (imageData) or up to 3 (images: [{ data, mediaType }])
     const imgs = (Array.isArray(body.images) ? body.images : body.imageData ? [{ data: body.imageData, mediaType: body.mediaType }] : [])
       .filter(i => i && i.data).slice(0, 3);
@@ -28,7 +30,8 @@ exports.handler = async (event) => {
     if (!query && !imageData) return json(400, { error: 'Describe the exercise or add a photo' });
     if (imgs.reduce((a, i) => a + i.data.length, 0) > 5.5 * 1024 * 1024) return json(413, { error: 'Photos too large — try fewer' });
 
-    const knownList = (Array.isArray(known) ? known : []).map(s => String(s).slice(0, 80)).slice(0, 150);
+    const knownList = (Array.isArray(known) ? known : []).map(s => String(s).slice(0, 80))
+      .filter(k => !notThese.some(x => x.toLowerCase() === k.toLowerCase())).slice(0, 150);
 
     const photoSteps = `${imgs.length > 1 ? `There are ${imgs.length} photos of the same equipment (e.g. the machine and its placard).` : 'The photo shows gym equipment, possibly with an instruction placard.'}${query ? ` The user adds: "${query}" (trust this over your own guess).` : ''}
 Work it out in this order before naming anything:
@@ -47,7 +50,8 @@ If the machine does more than one exercise, give the most likely one as "name" a
     const instructions = `You identify strength-training exercises for a workout log.
 ${imageData ? photoSteps : `The user did this exercise: "${query}".`}
 
-${knownList.length ? `Exercises already in their log:\n${knownList.map(n => `- ${n}`).join('\n')}\nIf it is clearly the same exercise as one of these (same movement and equipment), return that EXACT name so their history stays together. Never pick one of these just because it is in the list.` : ''}
+${knownList.length ? `Exercises already in their log:\n${knownList.map(n => `- ${n}`).join('\n')}\nIf it is clearly the same exercise as one of these (same movement and equipment), return that EXACT name so their history stays together. Never pick one of these just because it is in the list. A variation is a different exercise: iso-lateral or single-arm, wide or close grip, incline or decline, a plate-loaded machine vs a selectorized one. If the description names a variation that a logged name doesn't, give the variation its own name (e.g. "Iso-Lateral Wide Chest Press").` : ''}
+${notThese.length ? `The user said it is NOT: ${notThese.map(n => `"${n}"`).join(', ')}. Don't return those names.` : ''}
 
 Otherwise use a standard gym name in Title Case with the equipment when it matters, e.g. "Incline Dumbbell Press", "Lat Pulldown", "Seated Cable Row", "Ab Crunch Machine", "Torso Rotation Machine", "Pec Deck Fly". No brand names, sets, reps or weights in the name.
 

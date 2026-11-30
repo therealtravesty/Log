@@ -8039,7 +8039,8 @@ function pickLiftAlt(i) {
 }
 function liftRelookup() {
   const q = _liftDraft?.query;
-  if (q) liftRemoteLookup({ query: q }, 'Looked up');
+  // Tell the lookup which name was wrong so it can't hand the same one back
+  if (q) liftRemoteLookup({ query: q, exclude: [_liftDraft.name].filter(Boolean) }, 'Looked up');
 }
 
 async function liftRemoteLookup(payload, source) {
@@ -8050,7 +8051,7 @@ async function liftRemoteLookup(payload, source) {
   try {
     const r = await fetch('/api/lift-lookup', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, known: liftExerciseIndex().map(l => l.exercise) }),
+      body: JSON.stringify({ ...payload, known: liftExerciseIndex().map(l => l.exercise).filter(n => !(payload.exclude || []).includes(n)) }),
     });
     const txt = await r.text();
     let data;
