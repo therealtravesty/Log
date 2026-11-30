@@ -8639,42 +8639,59 @@ function liftMuscleSets(from, to) {
 }
 // ── Muscle regions per exercise (shared by the app and the Coach) ──
 // Primary muscles get full credit for the sets, secondary (helper) muscles half.
-const BODY_LABELS = { chest: 'Chest', shoulders: 'Front/side shoulders', rearDelt: 'Rear shoulders', traps: 'Traps', upperBack: 'Upper back', lats: 'Lats',
-  lowerBack: 'Lower back', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Abs', obliques: 'Obliques', glutes: 'Glutes',
+const BODY_LABELS = { upperChest: 'Upper chest', lowerChest: 'Mid/lower chest', frontDelt: 'Front delts', sideDelt: 'Side delts', rearDelt: 'Rear delts',
+  traps: 'Traps', upperBack: 'Upper back', lats: 'Lats', lowerBack: 'Lower back', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms',
+  upperAbs: 'Upper abs', lowerAbs: 'Lower abs', obliques: 'Obliques', glutes: 'Glutes', abductors: 'Outer hips', adductors: 'Inner thighs',
   quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
-const BODY_GROUPS = [['Chest', ['chest']], ['Shoulders', ['shoulders', 'rearDelt']], ['Back', ['lats', 'upperBack', 'traps', 'lowerBack']], ['Biceps', ['biceps']],
-  ['Triceps', ['triceps']], ['Legs', ['quads', 'hamstrings', 'calves']], ['Glutes', ['glutes']], ['Core', ['abs', 'obliques']]];
+const BODY_GROUPS = [['Chest', ['upperChest', 'lowerChest']], ['Shoulders', ['frontDelt', 'sideDelt', 'rearDelt']], ['Back', ['lats', 'upperBack', 'traps', 'lowerBack']],
+  ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Legs', ['quads', 'hamstrings', 'calves', 'adductors']], ['Glutes', ['glutes', 'abductors']],
+  ['Core', ['upperAbs', 'lowerAbs', 'obliques']]];
+// First match wins, so specific variations come before general ones
 const BODY_RULES = [
-  [/glute kickback|cable kickback.*glute|hip thrust|glute bridge|abduct/, ['glutes'], ['hamstrings']],
-  [/close[- ]?grip bench/, ['triceps'], ['chest', 'shoulders']],
-  [/tricep dip|bench dip/, ['triceps'], ['chest', 'shoulders']],
-  [/\bdips?\b/, ['triceps', 'chest'], ['shoulders']],
+  [/glute kickback|cable kickback.*glute|hip thrust|glute bridge/, ['glutes'], ['hamstrings']],
+  [/abduct/, ['abductors'], ['glutes']],
+  [/adduct/, ['adductors'], []],
+  [/close[- ]?grip bench/, ['triceps'], ['lowerChest', 'frontDelt']],
+  [/tricep dip|bench dip/, ['triceps'], ['lowerChest', 'frontDelt']],
+  [/\bdips?\b/, ['triceps', 'lowerChest'], ['frontDelt']],
   [/tricep|pushdown|skull ?crusher|kickback|french press/, ['triceps'], []],
   [/leg curl|hamstring curl|nordic/, ['hamstrings'], []],
+  [/hammer curl|reverse curl/, ['biceps', 'forearms'], []],
   [/curl/, ['biceps'], ['forearms']],
   [/leg extension/, ['quads'], []],
   [/calf|calves/, ['calves'], []],
   [/reverse fly|rear delt|face pull/, ['rearDelt'], ['upperBack', 'traps']],
-  [/\bfly|flye|pec deck|cable cross/, ['chest'], ['shoulders']],
-  [/lateral raise|side raise|front raise|upright row/, ['shoulders'], ['traps']],
+  [/(low[- ]?to[- ]?high|incline|upward).*(fly|flye|cross)/, ['upperChest'], ['lowerChest', 'frontDelt']],
+  [/(high[- ]?to[- ]?low|decline|downward).*(fly|flye|cross)/, ['lowerChest'], ['upperChest']],
+  [/\bfly|flye|pec deck|cable cross/, ['lowerChest'], ['upperChest', 'frontDelt']],
+  [/upright row/, ['sideDelt', 'traps'], ['frontDelt']],
+  [/lateral raise|side raise|\blateral\b.*raise/, ['sideDelt'], []],
+  [/front raise/, ['frontDelt'], ['sideDelt']],
   [/shrug/, ['traps'], []],
-  [/overhead|shoulder press|military|arnold|landmine press/, ['shoulders'], ['triceps']],
-  [/bench|chest press|push[- ]?up|incline press|decline press|\bpress\b.*chest/, ['chest'], ['shoulders', 'triceps']],
+  [/overhead|shoulder press|military|arnold|landmine press/, ['frontDelt'], ['sideDelt', 'triceps']],
+  [/incline|decline push[- ]?up|feet[- ]?elevated push|reverse[- ]?grip bench/, ['upperChest'], ['lowerChest', 'frontDelt', 'triceps']],
+  [/decline (press|bench)|decline chest/, ['lowerChest'], ['upperChest', 'triceps']],
+  [/bench|chest press|push[- ]?up|\bpress\b.*chest/, ['lowerChest'], ['upperChest', 'frontDelt', 'triceps']],
   [/pull[- ]?up|chin[- ]?up|lat pull|pulldown|pullover/, ['lats'], ['biceps', 'upperBack']],
   [/\brows?\b|rowing/, ['upperBack', 'lats'], ['biceps', 'rearDelt']],
   [/romanian|\brdl\b|stiff[- ]?leg|good morning/, ['hamstrings', 'glutes'], ['lowerBack']],
   [/deadlift/, ['glutes', 'hamstrings', 'lowerBack'], ['traps', 'quads', 'forearms']],
   [/back extension|hyperextension|superman/, ['lowerBack'], ['glutes', 'hamstrings']],
-  [/squat|leg press|hack|lunge|step[- ]?up|wall sit/, ['quads', 'glutes'], ['hamstrings']],
-  [/adduct/, ['quads'], []],
-  [/russian twist|oblique|woodchop|side plank|wood chop/, ['obliques'], ['abs']],
-  [/bird dog/, ['lowerBack'], ['abs', 'glutes']],
-  [/pallof|windshield|side bend/, ['obliques'], ['abs']],
-  [/crunch|sit[- ]?up|plank|\babs?\b|leg raise|knee raise|tuck|hanging|ab wheel|rollout|dead ?bug|hollow|v[- ]?up|flutter|scissor|toes to bar/, ['abs'], ['obliques']],
+  [/sumo|cossack/, ['quads', 'adductors', 'glutes'], ['hamstrings']],
+  [/squat|leg press|hack|lunge|step[- ]?up|wall sit/, ['quads', 'glutes'], ['adductors', 'hamstrings']],
+  [/russian twist|oblique|woodchop|side plank|wood chop|bicycle/, ['obliques'], ['upperAbs', 'lowerAbs']],
+  [/bird dog/, ['lowerBack'], ['lowerAbs', 'glutes']],
+  [/pallof|windshield|side bend/, ['obliques'], ['lowerAbs']],
+  // Lower-ab emphasis: the legs move toward the torso
+  [/leg raise|knee raise|reverse crunch|hanging|toes to bar|flutter|scissor|tuck|mountain climber|captain/, ['lowerAbs'], ['upperAbs', 'obliques']],
+  [/v[- ]?up|jackknife/, ['upperAbs', 'lowerAbs'], ['obliques']],
+  // Upper-ab emphasis: the torso curls toward the hips
+  [/crunch|sit[- ]?up/, ['upperAbs'], ['lowerAbs', 'obliques']],
+  [/plank|\babs?\b|ab wheel|rollout|dead ?bug|hollow|core/, ['upperAbs', 'lowerAbs'], ['obliques']],
   [/farmer|wrist|grip/, ['forearms'], ['traps']],
 ];
-const BODY_GROUP_FALLBACK = { chest: ['chest'], back: ['lats', 'upperBack'], shoulders: ['shoulders'], biceps: ['biceps'], triceps: ['triceps'],
-  legs: ['quads', 'hamstrings'], glutes: ['glutes'], core: ['abs'] };
+const BODY_GROUP_FALLBACK = { chest: ['upperChest', 'lowerChest'], back: ['lats', 'upperBack'], shoulders: ['frontDelt', 'sideDelt'], biceps: ['biceps'],
+  triceps: ['triceps'], legs: ['quads', 'hamstrings'], glutes: ['glutes'], core: ['upperAbs', 'lowerAbs'] };
 function liftRegions(l) {
   const n = String(l.exercise || '').toLowerCase();
   const r = BODY_RULES.find(([re]) => re.test(n));
@@ -8697,23 +8714,29 @@ function bodySets(lifts, isWarmup) {
 let _bodyView = null, _bodySel = null; // null view = automatic (Today when the day has lifts)
 const BODY_SIL = 'M100 60 C94 60 92 64 92 68 C84 74 74 78 64 82 C52 86 46 96 45 110 C43 128 40 146 37 162 C33 182 29 204 25 226 C23 234 18 240 15 248 C13 254 17 262 24 258 C29 254 31 246 33 238 C38 218 45 196 50 176 C54 160 58 142 61 128 C63 150 64 172 64 192 C62 206 59 220 58 240 C57 262 58 282 61 300 C61 316 58 334 60 352 C62 368 64 382 64 394 C60 400 58 406 64 410 C72 412 82 412 85 406 C86 398 84 390 84 380 C86 360 88 340 88 320 C88 304 90 290 92 272 C94 258 96 246 100 236 Z';
 const BODY_FRONT = {
-  shoulders: 'M64 84 C52 88 46 98 46 114 C52 110 58 106 66 104 C68 96 68 90 64 84 Z',
-  chest: 'M68 98 C78 90 90 90 98 94 L98 124 C88 130 76 128 68 118 C66 110 66 104 68 98 Z',
+  sideDelt: 'M55 87 C49 91 46 100 46 114 C49 112 52 110 56 108 C55 102 54 95 55 87 Z',
+  frontDelt: 'M64 84 C61 85 59 86 57 87 C56 95 57 101 58 107 C61 105 63 104 66 104 C68 96 68 90 64 84 Z',
+  upperChest: 'M68 98 C78 90 90 90 98 94 L98 107 C88 104 77 105 67 109 C66 105 66 101 68 98 Z',
+  lowerChest: 'M67 111 C77 107 88 106 98 109 L98 124 C88 130 76 128 68 118 C66 115 66 113 67 111 Z',
   biceps: 'M47 120 C44 134 44 148 47 162 C53 152 57 140 58 126 C55 122 51 120 47 120 Z',
   forearms: 'M44 170 C38 186 33 204 29 222 C35 218 41 204 46 190 C49 182 50 176 49 170 Z',
-  abs: 'M88 130 L97 130 L97 148 L88 148 Z M88 151 L97 151 L97 169 L88 169 Z M89 172 L97 172 L97 196 L90 194 Z',
+  upperAbs: 'M88 130 L97 130 L97 146 L88 146 Z M88 149 L97 149 L97 165 L88 165 Z',
+  lowerAbs: 'M88 170 L97 170 L97 183 L88 183 Z M89 186 L97 186 L97 199 L90 197 Z',
   obliques: 'M70 128 C70 150 72 172 76 192 C82 182 85 164 85 140 C80 136 75 132 70 128 Z',
-  quads: 'M65 212 C60 236 60 264 66 292 C74 300 84 300 90 292 C93 268 94 246 92 228 C84 224 74 220 65 212 Z',
+  quads: 'M65 212 C60 236 60 264 66 292 C74 300 82 300 86 293 C88 270 88 248 86 226 C78 222 71 218 65 212 Z',
+  adductors: 'M88 226 C92 228 96 232 99 238 C96 252 93 268 89 285 C90 264 90 244 88 226 Z',
   calves: 'M63 312 C60 332 61 352 65 372 C70 362 74 340 74 318 C70 314 66 312 63 312 Z',
 };
 const BODY_BACK = {
   traps: 'M98 62 C94 70 82 78 68 84 C80 90 90 100 98 118 Z',
-  rearDelt: BODY_FRONT.shoulders,
+  sideDelt: BODY_FRONT.sideDelt,
+  rearDelt: BODY_FRONT.frontDelt,
   triceps: 'M47 118 C43 134 44 150 48 164 C54 154 58 140 59 124 C55 120 51 118 47 118 Z',
   upperBack: 'M70 98 C78 102 88 110 94 120 L88 134 C80 124 72 116 66 108 Z',
   lats: 'M64 118 C66 144 72 168 84 186 C90 172 92 156 92 140 C84 132 74 124 64 118 Z',
   lowerBack: 'M90 168 C90 182 92 196 98 204 L98 160 C95 162 92 165 90 168 Z',
   forearms: BODY_FRONT.forearms,
+  abductors: 'M63 195 C61 201 61 207 62 213 C67 206 73 202 80 200 C74 196 68 194 63 195 Z',
   glutes: 'M66 204 C61 222 63 240 72 248 C84 252 94 248 98 240 L98 206 C88 202 76 202 66 204 Z',
   hamstrings: 'M63 256 C60 274 62 290 68 302 C78 306 88 302 92 294 C94 278 93 264 90 254 C82 258 72 258 63 256 Z',
   calves: 'M62 312 C57 330 59 348 66 362 C74 364 82 358 84 346 C86 332 84 320 81 312 C74 316 68 316 62 312 Z',
@@ -8752,7 +8775,8 @@ function renderLiftMuscles(date) {
       !d ? 'Nothing logged for this muscle yet.' : full.map(x => `${escapeHtml(x.exercise)} ${fmt(x.sets)}`).join(' · ')
       + (half.length ? `${full.length ? '<br>' : ''}+ half credit from ${half.map(x => escapeHtml(x.exercise)).join(', ')} (${fmt(half.reduce((a, x) => a + x.sets, 0))})` : '')}</div>`;
   } else if (!week && dayLifts.length) {
-    const prim = BODY_GROUPS.flatMap(([g, ks]) => g === 'Core' ? [['Abs', ['abs']], ['Obliques', ['obliques']]] : [[g, ks]]).map(([g, ks]) => [g, dayLifts.filter(l => liftRegions(l).p.some(k => ks.includes(k))).reduce((a, l) => a + l.sets, 0)]).filter(x => x[1]);
+    // Name the specific part (Upper chest, Side delts, Lower abs) rather than just the group
+    const prim = Object.keys(BODY_LABELS).map(k => [BODY_LABELS[k], dayLifts.filter(l => liftRegions(l).p.includes(k)).reduce((a, l) => a + l.sets, 0)]).filter(x => x[1]);
     const sec = Object.keys(data).filter(k => !data[k].primary).map(k => BODY_LABELS[k].toLowerCase());
     const total = dayLifts.reduce((a, l) => a + l.sets, 0);
     detail = `<div class="bm-detail"><div class="t"><span>${dayName}</span><span>${total} sets</span></div><b>Primary:</b> ${prim.map(([g, n]) => `${g} ${n}`).join(' · ')}${sec.length ? `<br><b>Secondary:</b> ${sec.join(', ').replace(/^./, c => c.toUpperCase())}` : ''}<div class="bm-hint">Tap a muscle for details</div></div>`;

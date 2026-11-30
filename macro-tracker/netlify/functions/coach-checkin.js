@@ -88,42 +88,59 @@ function plateSummary(foods) {
 
 // ── Muscle regions per exercise (shared by the app and the Coach) ──
 // Primary muscles get full credit for the sets, secondary (helper) muscles half.
-const BODY_LABELS = { chest: 'Chest', shoulders: 'Front/side shoulders', rearDelt: 'Rear shoulders', traps: 'Traps', upperBack: 'Upper back', lats: 'Lats',
-  lowerBack: 'Lower back', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Abs', obliques: 'Obliques', glutes: 'Glutes',
+const BODY_LABELS = { upperChest: 'Upper chest', lowerChest: 'Mid/lower chest', frontDelt: 'Front delts', sideDelt: 'Side delts', rearDelt: 'Rear delts',
+  traps: 'Traps', upperBack: 'Upper back', lats: 'Lats', lowerBack: 'Lower back', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms',
+  upperAbs: 'Upper abs', lowerAbs: 'Lower abs', obliques: 'Obliques', glutes: 'Glutes', abductors: 'Outer hips', adductors: 'Inner thighs',
   quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
-const BODY_GROUPS = [['Chest', ['chest']], ['Shoulders', ['shoulders', 'rearDelt']], ['Back', ['lats', 'upperBack', 'traps', 'lowerBack']], ['Biceps', ['biceps']],
-  ['Triceps', ['triceps']], ['Legs', ['quads', 'hamstrings', 'calves']], ['Glutes', ['glutes']], ['Core', ['abs', 'obliques']]];
+const BODY_GROUPS = [['Chest', ['upperChest', 'lowerChest']], ['Shoulders', ['frontDelt', 'sideDelt', 'rearDelt']], ['Back', ['lats', 'upperBack', 'traps', 'lowerBack']],
+  ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Legs', ['quads', 'hamstrings', 'calves', 'adductors']], ['Glutes', ['glutes', 'abductors']],
+  ['Core', ['upperAbs', 'lowerAbs', 'obliques']]];
+// First match wins, so specific variations come before general ones
 const BODY_RULES = [
-  [/glute kickback|cable kickback.*glute|hip thrust|glute bridge|abduct/, ['glutes'], ['hamstrings']],
-  [/close[- ]?grip bench/, ['triceps'], ['chest', 'shoulders']],
-  [/tricep dip|bench dip/, ['triceps'], ['chest', 'shoulders']],
-  [/\bdips?\b/, ['triceps', 'chest'], ['shoulders']],
+  [/glute kickback|cable kickback.*glute|hip thrust|glute bridge/, ['glutes'], ['hamstrings']],
+  [/abduct/, ['abductors'], ['glutes']],
+  [/adduct/, ['adductors'], []],
+  [/close[- ]?grip bench/, ['triceps'], ['lowerChest', 'frontDelt']],
+  [/tricep dip|bench dip/, ['triceps'], ['lowerChest', 'frontDelt']],
+  [/\bdips?\b/, ['triceps', 'lowerChest'], ['frontDelt']],
   [/tricep|pushdown|skull ?crusher|kickback|french press/, ['triceps'], []],
   [/leg curl|hamstring curl|nordic/, ['hamstrings'], []],
+  [/hammer curl|reverse curl/, ['biceps', 'forearms'], []],
   [/curl/, ['biceps'], ['forearms']],
   [/leg extension/, ['quads'], []],
   [/calf|calves/, ['calves'], []],
   [/reverse fly|rear delt|face pull/, ['rearDelt'], ['upperBack', 'traps']],
-  [/\bfly|flye|pec deck|cable cross/, ['chest'], ['shoulders']],
-  [/lateral raise|side raise|front raise|upright row/, ['shoulders'], ['traps']],
+  [/(low[- ]?to[- ]?high|incline|upward).*(fly|flye|cross)/, ['upperChest'], ['lowerChest', 'frontDelt']],
+  [/(high[- ]?to[- ]?low|decline|downward).*(fly|flye|cross)/, ['lowerChest'], ['upperChest']],
+  [/\bfly|flye|pec deck|cable cross/, ['lowerChest'], ['upperChest', 'frontDelt']],
+  [/upright row/, ['sideDelt', 'traps'], ['frontDelt']],
+  [/lateral raise|side raise|\blateral\b.*raise/, ['sideDelt'], []],
+  [/front raise/, ['frontDelt'], ['sideDelt']],
   [/shrug/, ['traps'], []],
-  [/overhead|shoulder press|military|arnold|landmine press/, ['shoulders'], ['triceps']],
-  [/bench|chest press|push[- ]?up|incline press|decline press|\bpress\b.*chest/, ['chest'], ['shoulders', 'triceps']],
+  [/overhead|shoulder press|military|arnold|landmine press/, ['frontDelt'], ['sideDelt', 'triceps']],
+  [/incline|decline push[- ]?up|feet[- ]?elevated push|reverse[- ]?grip bench/, ['upperChest'], ['lowerChest', 'frontDelt', 'triceps']],
+  [/decline (press|bench)|decline chest/, ['lowerChest'], ['upperChest', 'triceps']],
+  [/bench|chest press|push[- ]?up|\bpress\b.*chest/, ['lowerChest'], ['upperChest', 'frontDelt', 'triceps']],
   [/pull[- ]?up|chin[- ]?up|lat pull|pulldown|pullover/, ['lats'], ['biceps', 'upperBack']],
   [/\brows?\b|rowing/, ['upperBack', 'lats'], ['biceps', 'rearDelt']],
   [/romanian|\brdl\b|stiff[- ]?leg|good morning/, ['hamstrings', 'glutes'], ['lowerBack']],
   [/deadlift/, ['glutes', 'hamstrings', 'lowerBack'], ['traps', 'quads', 'forearms']],
   [/back extension|hyperextension|superman/, ['lowerBack'], ['glutes', 'hamstrings']],
-  [/squat|leg press|hack|lunge|step[- ]?up|wall sit/, ['quads', 'glutes'], ['hamstrings']],
-  [/adduct/, ['quads'], []],
-  [/russian twist|oblique|woodchop|side plank|wood chop/, ['obliques'], ['abs']],
-  [/bird dog/, ['lowerBack'], ['abs', 'glutes']],
-  [/pallof|windshield|side bend/, ['obliques'], ['abs']],
-  [/crunch|sit[- ]?up|plank|\babs?\b|leg raise|knee raise|tuck|hanging|ab wheel|rollout|dead ?bug|hollow|v[- ]?up|flutter|scissor|toes to bar/, ['abs'], ['obliques']],
+  [/sumo|cossack/, ['quads', 'adductors', 'glutes'], ['hamstrings']],
+  [/squat|leg press|hack|lunge|step[- ]?up|wall sit/, ['quads', 'glutes'], ['adductors', 'hamstrings']],
+  [/russian twist|oblique|woodchop|side plank|wood chop|bicycle/, ['obliques'], ['upperAbs', 'lowerAbs']],
+  [/bird dog/, ['lowerBack'], ['lowerAbs', 'glutes']],
+  [/pallof|windshield|side bend/, ['obliques'], ['lowerAbs']],
+  // Lower-ab emphasis: the legs move toward the torso
+  [/leg raise|knee raise|reverse crunch|hanging|toes to bar|flutter|scissor|tuck|mountain climber|captain/, ['lowerAbs'], ['upperAbs', 'obliques']],
+  [/v[- ]?up|jackknife/, ['upperAbs', 'lowerAbs'], ['obliques']],
+  // Upper-ab emphasis: the torso curls toward the hips
+  [/crunch|sit[- ]?up/, ['upperAbs'], ['lowerAbs', 'obliques']],
+  [/plank|\babs?\b|ab wheel|rollout|dead ?bug|hollow|core/, ['upperAbs', 'lowerAbs'], ['obliques']],
   [/farmer|wrist|grip/, ['forearms'], ['traps']],
 ];
-const BODY_GROUP_FALLBACK = { chest: ['chest'], back: ['lats', 'upperBack'], shoulders: ['shoulders'], biceps: ['biceps'], triceps: ['triceps'],
-  legs: ['quads', 'hamstrings'], glutes: ['glutes'], core: ['abs'] };
+const BODY_GROUP_FALLBACK = { chest: ['upperChest', 'lowerChest'], back: ['lats', 'upperBack'], shoulders: ['frontDelt', 'sideDelt'], biceps: ['biceps'],
+  triceps: ['triceps'], legs: ['quads', 'hamstrings'], glutes: ['glutes'], core: ['upperAbs', 'lowerAbs'] };
 function liftRegions(l) {
   const n = String(l.exercise || '').toLowerCase();
   const r = BODY_RULES.find(([re]) => re.test(n));
