@@ -8007,13 +8007,18 @@ function pickLiftRecent(i) {
 }
 
 // Your own exercises first: exact name, or a query that contains a full exercise name
+// Words that don't change which exercise it is ("chest press" = "chest press machine")
+const LIFT_FILLER = new Set(['machine', 'machines', 'the', 'a', 'an', 'exercise']);
+const liftWords = n => [...new Set(String(n || '').toLowerCase().split(/[^a-z0-9]+/)
+  .filter(w => w && !LIFT_FILLER.has(w)).map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)))].sort().join(' ');
+// Reuse a past exercise only when the meaningful words match exactly. Extra words like
+// "iso-lateral wide" or "incline" make it a different exercise, so it gets looked up instead.
 function findLiftInternal(q) {
-  const k = liftKey(q);
+  const k = liftKey(q), w = liftWords(q);
   if (!k) return null;
   const idx = liftExerciseIndex();
   return idx.find(l => liftKey(l.exercise) === k)
-    || idx.find(l => { const n = liftKey(l.exercise); return n.length >= 5 && k.includes(n); })
-    || (k.length >= 8 ? idx.find(l => liftKey(l.exercise).includes(k)) : null)
+    || (w ? idx.find(l => liftWords(l.exercise) === w) : null)
     || null;
 }
 
