@@ -45,6 +45,7 @@ Work it out in this order before naming anything:
    - Hip abductor/adductor (seated, pads on the outer or inner knees) vs leg press.
    - Chest press vs shoulder press (handles at chest height vs at shoulder height pressing up) vs seated row (chest pad, handles you pull).
    - Pec deck fly vs rear delt fly (the same machine; facing the pad = rear delt).
+   - Belt squat (stand on two platforms, a belt around the hips hooks by chain or strap to a plate-loaded lever or weight stack) vs hip thrust (lying back against a bench pad) vs sled push (no belt, you push handles across the floor).
 If the machine does more than one exercise, give the most likely one as "name" and the others as "alternatives".`;
 
     const instructions = `You identify strength-training exercises for a workout log.
@@ -55,7 +56,7 @@ ${notThese.length ? `The user said it is NOT: ${notThese.map(n => `"${n}"`).join
 
 Otherwise use a standard gym name in Title Case with the equipment when it matters, e.g. "Incline Dumbbell Press", "Lat Pulldown", "Seated Cable Row", "Ab Crunch Machine", "Torso Rotation Machine", "Pec Deck Fly". No brand names, sets, reps or weights in the name.
 
-Return ONLY raw JSON, no markdown:
+Think through the steps silently. Your reply must be ONLY the JSON below, no other text and no markdown:
 {"name":"...","muscle_group":"one of: Chest, Back, Shoulders, Biceps, Triceps, Legs, Glutes, Core, Full Body","equipment":"Machine | Cable | Barbell | Dumbbell | Bodyweight | Kettlebell | Other","note":"one short sentence naming the clue that decided it (placard text, foot platform, chest pad...)","alternatives":[${imageData ? '{"name":"...","muscle_group":"..."}' : ''}]}
 ${imageData ? 'Give up to 2 alternatives: the next most likely exercises for this equipment. Use [] if you are sure.' : 'Use [] for alternatives.'}`;
 
@@ -74,7 +75,7 @@ ${imageData ? 'Give up to 2 alternatives: the next most likely exercises for thi
         res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model: models[i], max_tokens: 400, messages: [{ role: 'user', content }] }),
+          body: JSON.stringify({ model: models[i], max_tokens: 1200, messages: [{ role: 'user', content }] }),
         }, budgets[i]);
         if (res.ok) break;
       } catch (e) { lastErr = e; res = null; }
@@ -84,9 +85,14 @@ ${imageData ? 'Give up to 2 alternatives: the next most likely exercises for thi
 
     const data = await res.json();
     const raw = (data.content || []).map(b => b.text || '').join('').trim();
-    const s = raw.indexOf('{'), e = raw.lastIndexOf('}');
-    if (s === -1) return json(500, { error: 'Could not identify that — try describing it' });
-    const parsed = JSON.parse(raw.slice(s, e + 1));
+    // Take the last complete {...} in the reply, in case any reasoning text came before it
+    let parsed = null;
+    for (let e = raw.lastIndexOf('}'); e !== -1 && !parsed; e = raw.lastIndexOf('}', e - 1)) {
+      for (let st = raw.lastIndexOf('{', e); st !== -1; st = raw.lastIndexOf('{', st - 1)) {
+        try { const o = JSON.parse(raw.slice(st, e + 1)); if (o && o.name) { parsed = o; break; } } catch {}
+      }
+    }
+    if (!parsed) return json(500, { error: data.stop_reason === 'max_tokens' ? 'Lookup ran long — try again or type the name' : 'Could not identify that — try describing it' });
     if (!parsed.name) return json(500, { error: 'Could not identify that — try describing it' });
 
     // Snap to an existing name when the model returned it with different casing/spacing
