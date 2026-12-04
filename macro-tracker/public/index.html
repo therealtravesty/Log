@@ -2186,6 +2186,7 @@ function loadOlderFoods() {
   if (_olderFoodsPromise) return _olderFoodsPromise;
   const before = _foodsFloor || foodsSince();
   _olderFoodsPromise = api(`foods?profile_id=${activeProfileId}&before=${before}`).then(rows => {
+    Object.values(_allFoods).flat().forEach(f => _foodIdsSeen.add(f.id));
     (rows || []).forEach(r => { (_allFoods[r.date] = _allFoods[r.date] || []).push(dbRowToFood(r)); });
     _foodsFloor = '';
     return true;
@@ -2205,6 +2206,7 @@ async function loadAllFromServer() {
     const keepOld = _foodsFloor === '';
     const next = {};
     if (keepOld) Object.keys(_allFoods).filter(d => d < since).forEach(d => { next[d] = _allFoods[d]; });
+    _foodIdsSeen.clear(); Object.values(next).flat().forEach(f => _foodIdsSeen.add(f.id));
     rows.forEach(r => {
       if (!next[r.date]) next[r.date] = [];
       next[r.date].push(dbRowToFood(r));
@@ -2394,9 +2396,19 @@ function findInternalExercise(query) {
   return match || null;
 }
 
+// Every logged food needs its own id. Items saved together (e.g. a photo's "Add all")
+// used to get the same Date.now() and share one, so editing one removed its siblings.
+let _lastFoodId = 0;
+function nextFoodId() { _lastFoodId = Math.max(Date.now(), _lastFoodId + 1); return _lastFoodId; }
+const _foodIdsSeen = new Set();
 function dbRowToFood(r) {
+  // Rows saved with a shared id get a unique local one from the database row id
+  // (negative, so it can't clash with a timestamp id and stays a plain number)
+  let id = r.food_id;
+  if (id == null || _foodIdsSeen.has(id)) id = -r.id;
+  _foodIdsSeen.add(id);
   return {
-    id: r.food_id, dbId: r.id, name: r.name,
+    id, dbId: r.id, name: r.name,
     cal: r.cal, pro: r.pro, carb: r.carb, fat: r.fat,
     satFat: r.sat_fat, sug: r.sug, sod: r.sod, fib: r.fib,
     meal: r.meal || 'uncategorized',
@@ -2415,7 +2427,7 @@ function getActiveFoods() { return _allFoods[activeDate] || []; }
 async function addFood(food, meal) {
   const mealVal = meal || pendingMeal || 'uncategorized';
   const row = {
-    profile_id: activeProfileId, date: activeDate, food_id: Math.floor(food.id) || null,
+    profile_id: activeProfileId, date: activeDate, food_id: food.id > 0 ? Math.floor(food.id) : null,
     name: food.name || '',
     cal:     Math.round(food.cal    || 0),
     pro:     Math.round(food.pro    || 0),
@@ -2520,7 +2532,7 @@ async function removeFood(food) {
   if (food.dbId) {
     await api(`foods?id=${food.dbId}`, { method: 'DELETE'});
   }
-  _allFoods[activeDate] = (_allFoods[activeDate]||[]).filter(f => f.id !== food.id);
+  _allFoods[activeDate] = (_allFoods[activeDate]||[]).filter(f => f !== food && (food.dbId ? f.dbId !== food.dbId : f.id !== food.id));
   if (!_allFoods[activeDate].length) delete _allFoods[activeDate];
   cacheSet('allFoods', _allFoods);
 }
@@ -3346,7 +3358,7 @@ async function repeatMeal(meal, btn) {
   if (!src) return;
   try {
     let seq = 0;
-    for (const f of src.foods) { const { dbId, ...rest } = f; await addFood({ ...rest, id: Date.now() + (seq++) }, meal); }
+    for (const f of src.foods) { const { dbId, ...rest } = f; await addFood({ ...rest, id: nextFoodId() }, meal); }
     renderToday();
     showToast(`Added ${src.foods.length} item${src.foods.length === 1 ? '' : 's'} from ${src.label}`);
     if (btn) { btn.textContent = 'Added ✓'; btn.classList.add('done'); btn.disabled = true; }
@@ -3410,8 +3422,8 @@ async function applyServings(id, mult) {
   });
   delete updated.dbId;
   try {
+    await addFood({ ...updated, id: nextFoodId() }, food.meal);
     await removeFood(food);
-    await addFood({ ...updated, id: Date.now() }, food.meal);
     renderToday();
     showToast(`${food.name.length > 28 ? food.name.slice(0, 28) + '…' : food.name}: ${fmtServings(mult)}×${food.isDrink ? ` · ${drinkTotal(getActiveFoods())} drinks today` : ''}`);
   } catch (e) { showToast('Could not update servings'); renderToday(); }
@@ -3423,8 +3435,8 @@ async function moveFood(id, meal) {
   if (!food || (food.meal || 'uncategorized') === meal) return;
   try {
     const { dbId, ...rest } = food;
+    await addFood({ ...rest, meal, id: nextFoodId() }, meal);
     await removeFood(food);
-    await addFood({ ...rest, meal, id: Date.now() }, meal);
     renderToday();
     showToast(`Moved ${food.name} to ${({ breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' })[meal] || meal}`);
   } catch (e) { showToast('Could not move — try again'); }
@@ -3658,7 +3670,7 @@ async function addRecent(i) {
   const mult = _servMult[i] || r.f.servingMult || 1;
   const btn = document.getElementById('recadd-' + i);
   try {
-    await addFood({ ...scaledFood(r.f, mult), id: Date.now() }, getActiveMealTab());
+    await addFood({ ...scaledFood(r.f, mult), id: nextFoodId() }, getActiveMealTab());
     if (btn) { btn.classList.add('added'); btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; }
     showToast(`Added ${r.f.name}`);
     _servMult = {}; _openRec = null;
@@ -3844,7 +3856,7 @@ function showMealItems(items) {
   resultArea.innerHTML = '';
   if (items.length === 1) {
     const item = items[0];
-    pendingFood = { id: Date.now(), name: item.name,
+    pendingFood = { id: nextFoodId(), name: item.name,
       cal: Math.round(item.calories || 0), pro: Math.round(item.protein_g || 0), carb: Math.round(item.carbs_g || 0), fat: Math.round(item.fat_g || 0),
       satFat: Math.round(item.sat_fat_g || 0), sug: Math.round(item.sugar_g || 0), sod: Math.round(item.sodium_mg || 0), fib: Math.round(item.fiber_g || 0) };
     if (item.nova != null || Array.isArray(item.additives)) pendingFood.quality = { nova: item.nova ?? null, additives: Array.isArray(item.additives) ? item.additives : null, source: 'Photo' };
@@ -4430,7 +4442,7 @@ function useSimilarMacros(i) {
 // Renders a lookup: the main result card, where it came from, other sources
 // or versions to switch to, and the similar-foods check.
 function showLookupResult(data, query) {
-  const pick = o => ({ id: Date.now(), name: o.name,
+  const pick = o => ({ id: nextFoodId(), name: o.name,
     cal: Math.round(o.calories || 0), pro: Math.round(o.protein_g || 0), carb: Math.round(o.carbs_g || 0), fat: Math.round(o.fat_g || 0),
     satFat: Math.round(o.sat_fat_g || 0), sug: Math.round(o.sugar_g || 0), sod: Math.round(o.sodium_mg || 0), fib: Math.round(o.fiber_g || 0),
     servingLabel: o.serving_size || '1 serving',
@@ -4638,7 +4650,7 @@ async function lookupFood(excludeSource = null) {
   if (!excludeSource) {
     const internal = findInternalFood(query);
     if (internal) {
-      pendingFood = { id: Date.now(), name: internal.name,
+      pendingFood = { id: nextFoodId(), name: internal.name,
         cal: internal.cal, pro: internal.pro, carb: internal.carb, fat: internal.fat,
         satFat: internal.satFat||0, sug: internal.sug||0, sod: internal.sod||0, fib: internal.fib||0,
         servingLabel: internal.servingLabel, verified: true, source: internal.source, sourceUrl: internal.sourceUrl };
@@ -4729,7 +4741,7 @@ async function lookupFoodFromImage(input) {
       const item = items[0];
       document.getElementById('searchInput').value = item.name || '';
       pendingFood = {
-        id: Date.now(), name: item.name,
+        id: nextFoodId(), name: item.name,
         cal: Math.round(item.calories || 0), pro: Math.round(item.protein_g || 0),
         carb: Math.round(item.carbs_g), fat: Math.round(item.fat_g),
         satFat: Math.round(item.sat_fat_g||0), sug: Math.round(item.sugar_g||0),
@@ -4831,7 +4843,7 @@ async function acceptScannedItem(idx, skipRender = false) {
   const item = _scannedItems[idx];
   if (!item || item._dismissed) return;
   const food = {
-    id: Date.now(), name: item.name,
+    id: nextFoodId(), name: item.name,
     cal: Math.round(item.calories), pro: Math.round(item.protein_g),
     carb: Math.round(item.carbs_g), fat: Math.round(item.fat_g),
     satFat: Math.round(item.sat_fat_g||0), sug: Math.round(item.sugar_g||0),
@@ -5018,8 +5030,8 @@ async function unflagDrink(foodId) {
   food.isDrink = false;
   // Update via remove + re-add since the foods PATCH endpoint isn't set up for is_drink
   try {
+    await addFood({ ...food, id: nextFoodId(), dbId: undefined }, food.meal);
     await removeFood(food);
-    await addFood(food, food.meal);
     closeMacroBreakdown();
     renderToday();
     showToast('Drink flag removed');
@@ -5162,7 +5174,7 @@ function renderCustomFoodsSection(filter = '') {
 function addCustomFoodToLog(id) {
   const f = _customFoods.find(f => f.id === id);
   if (!f) return;
-  pendingFood = { id: Date.now(), name: f.name,
+  pendingFood = { id: nextFoodId(), name: f.name,
     cal: f.cal, pro: f.pro, carb: f.carb, fat: f.fat,
     satFat: f.satFat||0, sug: f.sug||0, sod: f.sod||0, fib: f.fib||0,
     servingLabel: f.servingLabel||'1 serving', servingMult: 1 };
@@ -5218,8 +5230,9 @@ async function saveEditedFood(foodId) {
     baseFib:    Math.round(newFib    / mult),
   };
   try {
+    // Save the new version first, then remove the old one, so a failed save never loses the food
+    await addFood({ ...updated, id: nextFoodId(), dbId: undefined }, food.meal);
     await removeFood(food);
-    await addFood(updated, food.meal);
     renderToday();
     showToast(corrected ? `Updated · ${food.name} saved to your library` : 'Updated!');
   } catch(e) { showToast('Could not save edit'); }
@@ -5676,7 +5689,7 @@ async function logSavedMeal(id) {
     let seq = 0;
     for (const f of meal.foods) {
       const { dbId, ...foodData } = f;
-      await addFood({ ...foodData, id: Date.now() + (seq++) }, targetMeal);
+      await addFood({ ...foodData, id: nextFoodId() }, targetMeal);
     }
     renderToday(); showToast('Logged: '+ meal.name);
   } catch(e) {
@@ -5770,7 +5783,7 @@ async function logRecentFood(idx) {
   if (!f) return;
   const meal = getActiveMealTab() || 'uncategorized';
   try {
-    await addFood({ ...f, id: Date.now() }, meal);
+    await addFood({ ...f, id: nextFoodId() }, meal);
     renderToday();
     showToast('Added: '+ f.name);
   } catch(e) { showToast('Could not add — try again'); }
@@ -6912,7 +6925,7 @@ async function logFoodFromDb(id) {
   const f = _customFoods.find(f => f.id === id);
   if (!f) return;
   const meal = getActiveMealTab() || 'uncategorized';
-  const food = { id: Date.now(), name: f.name,
+  const food = { id: nextFoodId(), name: f.name,
     cal: f.cal, pro: f.pro, carb: f.carb, fat: f.fat,
     satFat: f.satFat||0, sug: f.sug||0, sod: f.sod||0, fib: f.fib||0,
     isDrink: f.isDrink === true,
