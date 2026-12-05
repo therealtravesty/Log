@@ -17,6 +17,12 @@ function clean(body) {
   if (body.weight !== undefined)      row.weight = Math.max(0, Math.round(num(body.weight) * 10) / 10);
   if (body.note !== undefined)        row.note = String(body.note || '').slice(0, 200);
   if (body.unit !== undefined)        row.unit = ['reps', 'sec', 'reps_side', 'sec_side'].includes(body.unit) ? body.unit : 'reps'; // sec: reps holds seconds; _side: number is per side
+  if (body.set_details !== undefined) {
+    // Per-set [{reps, weight}] when the sets differed; null otherwise
+    const d = Array.isArray(body.set_details) ? body.set_details.slice(0, 20)
+      .map(x => ({ reps: Math.max(0, int(x && x.reps, 0)), weight: Math.max(0, Math.round(num(x && x.weight) * 10) / 10) })).filter(x => x.reps > 0) : [];
+    row.set_details = d.length > 1 ? d : null;
+  }
   return row;
 }
 

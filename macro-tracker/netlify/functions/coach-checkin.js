@@ -348,9 +348,10 @@ exports.handler = async (event) => {
     const strengthLines = (() => {
       const lifts = (liftRows || []).filter(l => l.date <= today && l.exercise)
         .map(l => ({ ...l, sets: parseInt(l.sets) || 1, reps: parseInt(l.reps) || 0, weight: parseFloat(l.weight) || 0,
-          side: /_side$/.test(String(l.unit || '')), unit: String(l.unit || '').startsWith('sec') ? 'sec' : 'reps' }));
+          side: /_side$/.test(String(l.unit || '')), unit: String(l.unit || '').startsWith('sec') ? 'sec' : 'reps',
+          details: Array.isArray(l.set_details) && l.set_details.length > 1 ? l.set_details : null }));
       if (!lifts.length) return ['- Nothing logged in the Lift tab yet'];
-      const vol = l => (l.weight > 0 && l.unit !== 'sec' ? l.sets * l.reps * l.weight * (l.side ? 2 : 1) : 0);
+      const vol = l => (l.unit === 'sec' ? 0 : (l.details ? l.details.reduce((a, x) => a + (x.reps || 0) * (x.weight || 0), 0) : l.weight > 0 ? l.sets * l.reps * l.weight : 0) * (l.side ? 2 : 1));
       const fmtN = n => Math.round(n).toLocaleString('en-US');
       const out = [];
       const wk = [0, 1, 2, 3].map(i => {
@@ -377,7 +378,7 @@ exports.handler = async (event) => {
       const groups = {};
       lifts.forEach(l => (groups[key(l.exercise)] = groups[key(l.exercise)] || []).push(l));
       const from8 = addDays(today, -55);
-      const fmt = l => (l.unit === 'sec' ? `${l.sets}x${l.reps} seconds` : `${l.sets}x${l.reps}`) + (l.side ? ' per side' : '') + (l.weight > 0 ? ` @ ${l.weight} lbs${l.side ? ' each' : ''}` : l.unit === 'sec' ? '' : ' @ bodyweight');
+      const fmt = l => l.details ? `${l.details.length} sets: ${l.details.map(x => `${x.reps}${l.unit === 'sec' ? 's' : ''}${x.weight > 0 ? ` @ ${x.weight}` : ' @ BW'}`).join(', ')}${l.side ? ' per side' : ''}${l.details.some(x => x.weight > 0) ? ' lbs' : ''}` : (l.unit === 'sec' ? `${l.sets}x${l.reps} seconds` : `${l.sets}x${l.reps}`) + (l.side ? ' per side' : '') + (l.weight > 0 ? ` @ ${l.weight} lbs${l.side ? ' each' : ''}` : l.unit === 'sec' ? '' : ' @ bodyweight');
       const perEx = Object.values(groups).filter(g => g.some(l => l.date >= from8)).map(g => {
         const byDate = {};
         g.forEach(l => { const s = byDate[l.date] || (byDate[l.date] = { top: 0, reps: 0, last: l }); s.top = Math.max(s.top, l.weight); s.reps = Math.max(s.reps, l.reps); s.last = l; });

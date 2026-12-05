@@ -922,6 +922,16 @@
   .lift-item-name { font-size: 14px; font-weight: 500; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .lift-item-sub { font-size: 12px; color: var(--text-2); font-family: 'DM Mono', monospace; margin-top: 3px; }
   .lift-pr { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 10px; background: var(--amber); color: #fff; font-family: 'DM Sans', system-ui, sans-serif; }
+  .lift-form-grid.sets-open > div:first-child, .lift-form-grid.sets-open > div:nth-child(3), .lift-form-grid.sets-open #liftReps { display: none; }
+  .lift-sets { margin-top: 10px; }
+  .lift-set-head, .lift-set-row { display: grid; grid-template-columns: 52px 1fr 1fr 28px; gap: 8px; align-items: center; }
+  .lift-set-head span { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+  .lift-set-row { margin-top: 6px; }
+  .lift-set-n { font-size: 13px; color: var(--text-2); }
+  .lift-set-row input { width: 100%; box-sizing: border-box; height: 40px; font-size: 16px; padding: 0 10px; border: 0.5px solid var(--border-med); border-radius: var(--radius); background: var(--surface); color: var(--text); font-family: 'DM Mono', monospace; }
+  .lift-set-x { border: none; background: none; color: var(--text-3); font-size: 15px; cursor: pointer; padding: 0; }
+  .lift-set-add { margin-top: 8px; border: 0.5px dashed var(--border-med); background: none; color: var(--text-2); border-radius: var(--radius); padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  .lift-sets-toggle { display: block; margin-top: 10px; border: none; background: none; padding: 0; color: var(--blue, #378ADD); font-size: 13px; cursor: pointer; font-family: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .lift-side { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 13px; color: var(--text); flex-wrap: wrap; }
   .lift-side input { width: 16px; height: 16px; margin: 0; accent-color: var(--text); }
   .lift-side span { font-size: 11px; color: var(--text-3); flex-basis: 100%; padding-left: 22px; margin-top: -2px; }
@@ -7868,8 +7878,17 @@ function normLift(r) {
   return { id: r.id, date: r.date, exercise: r.exercise || '', muscle_group: r.muscle_group || '',
     sets: parseInt(r.sets) || 1, reps: parseInt(r.reps) || 0, weight: parseFloat(r.weight) || 0, note: r.note || '',
     // unit column: 'reps' | 'sec' (reps holds seconds per set), with '_side' when the number is per side
-    unit: String(r.unit || '').startsWith('sec') ? 'sec' : 'reps', side: r.side != null ? !!r.side : /_side$/.test(String(r.unit || '')) };
+    unit: String(r.unit || '').startsWith('sec') ? 'sec' : 'reps', side: r.side != null ? !!r.side : /_side$/.test(String(r.unit || '')),
+    // Per-set reps/weight when the sets weren't all the same (sets/reps/weight then hold the heaviest set)
+    details: liftDetailsNorm(r.set_details ?? r.details) };
 }
+function liftDetailsNorm(v) {
+  if (!Array.isArray(v) || v.length < 2) return null;
+  const d = v.map(x => ({ reps: Math.max(0, parseInt(x.reps) || 0), weight: Math.max(0, parseFloat(x.weight) || 0) })).filter(x => x.reps > 0);
+  return d.length > 1 && d.some(x => x.reps !== d[0].reps || x.weight !== d[0].weight) ? d : null;
+}
+// Heaviest set (ties: most reps) — what progress, PRs and targets compare
+function liftTopSet(d) { return d.reduce((a, x) => (x.weight > a.weight || (x.weight === a.weight && x.reps > a.reps) ? x : a), d[0]); }
 
 async function loadLiftsFromServer() {
   const routines = loadLiftRoutinesFromServer();
@@ -7888,15 +7907,24 @@ async function loadLiftsFromServer() {
 
 const liftKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const liftCmp = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id || 0) - (b.id || 0));
-const liftVol = l => (l.weight > 0 && l.unit !== 'sec' ? l.sets * l.reps * l.weight * (l.side ? 2 : 1) : 0);
+const liftVol = l => (l.unit === 'sec' ? 0 : (l.details ? l.details.reduce((a, x) => a + x.reps * x.weight, 0) : l.weight > 0 ? l.sets * l.reps * l.weight : 0) * (l.side ? 2 : 1));
+const liftTotalReps = l => (l.details ? l.details.reduce((a, x) => a + x.reps, 0) : l.sets * l.reps);
 const liftUnitCol = (unit, side) => (unit === 'sec' ? 'sec' : 'reps') + (side ? '_side' : '');
 const LIFT_SIDE_RE = /single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral|lunge|split squat|step[- ]?up|side plank|russian twist|bird dog|suitcase|alternating|each (side|arm|leg)/i;
 const liftSecFmt = s => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`);
 const LIFT_TIMED_RE = /plank|\bhold\b|hang\b|dead hang|wall sit|l[- ]?sit|hollow hold|farmer'?s? (carry|walk)|carry|isometric|bridge hold/i;
 const liftNum = n => (Math.round(n * 10) / 10).toLocaleString('en-US');
-const liftFmt = l => l.unit === 'sec'
+const liftFmt = l => l.details ? liftFmtDetails(l) : l.unit === 'sec'
   ? `${l.sets} × ${liftSecFmt(l.reps)}${l.side ? '/side' : ''}${l.weight > 0 ? ' @ ' + liftNum(l.weight) + ' lbs' : ''}`
   : `${l.sets} × ${l.reps}${l.side ? '/side' : ''} @ ${l.weight > 0 ? liftNum(l.weight) + ' lbs' : 'BW'}`;
+// Varied sets: "12, 10, 8 @ 130 lbs" · "3 × 10 @ 130, 140, 150 lbs" · "11 @ 130 · 9 @ 140 · 7 @ 150 lbs"
+function liftFmtDetails(l) {
+  const d = l.details, side = l.side ? '/side' : '', r = x => (l.unit === 'sec' ? liftSecFmt(x.reps) : x.reps);
+  const w = x => (x.weight > 0 ? liftNum(x.weight) : 'BW');
+  if (d.every(x => x.weight === d[0].weight)) return `${d.map(r).join(', ')}${side} @ ${d[0].weight > 0 ? liftNum(d[0].weight) + ' lbs' : 'BW'}`;
+  if (d.every(x => x.reps === d[0].reps)) return `${d.length} × ${r(d[0])}${side} @ ${d.map(w).join(', ')} lbs`;
+  return `${d.map(x => `${r(x)} @ ${w(x)}`).join(' · ')}${d.some(x => x.weight > 0) ? ' lbs' : ''}${l.side ? ' per side' : ''}`;
+}
 function liftDateStr() { return _liftDate || todayStr(); }
 function liftLocalDate(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function liftAgo(date) {
@@ -8166,21 +8194,95 @@ function openLiftForm(d) {
         <div><span class="lift-unit" role="group" aria-label="Count reps or seconds"><button type="button" class="${unit === 'sec' ? '' : 'on'}" onclick="setLiftUnit('reps')">Reps</button><button type="button" class="${unit === 'sec' ? 'on' : ''}" onclick="setLiftUnit('sec')">Sec</button></span><input id="liftReps" type="number" inputmode="numeric" min="1" aria-label="${unit === 'sec' ? 'Seconds per set' : 'Reps'}" value="${prefill && (prefill.unit || 'reps') === unit ? prefill.reps : unit === 'sec' ? 30 : 10}"/></div>
         <div><label for="liftWeight">Lbs<span class="lift-side-note" id="liftSideNote"${side ? '' : ' style="display:none"'}>each</span></label><input id="liftWeight" type="number" inputmode="decimal" min="0" step="2.5" placeholder="BW" value="${prefill && prefill.weight > 0 ? prefill.weight : ''}"/></div>
       </div>
+      <div id="liftSetRows" class="lift-sets"></div>
+      <button type="button" class="lift-sets-toggle" id="liftSetsToggle" onclick="toggleLiftSetRows()">Sets varied? Edit each set ▾</button>
       <label class="lift-side"><input type="checkbox" id="liftSide" ${side ? 'checked' : ''} onchange="_liftDraft.side = this.checked; document.getElementById('liftSideNote').style.display = this.checked ? '' : 'none'"/> Each side <span>one arm or leg at a time, or alternating (e.g. 30 per side)</span></label>
       <div class="result-actions">
         <button class="confirm-btn" id="liftSaveBtn" onclick="saveLift()">${editing ? 'Save changes' : '+ Add to workout'}</button>
         <button class="discard-btn" onclick="closeLiftForm()">Cancel</button>
       </div>
     </div>`;
+  // Editing (or repeating) a workout with varied sets opens straight into the per-set rows
+  const det = (editing && editing.details) || (!editing && prefill && prefill.details && (prefill.unit || 'reps') === unit ? prefill.details : null);
+  d.setRows = det ? det.map(x => ({ ...x })) : null;
+  renderLiftSetRows();
   document.getElementById('liftResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── Per-set rows (when the sets weren't all the same) ──
+function readLiftGrid() {
+  return { sets: Math.max(1, parseInt(document.getElementById('liftSets')?.value) || 1),
+    reps: parseInt(document.getElementById('liftReps')?.value) || 0, weight: Math.max(0, parseFloat(document.getElementById('liftWeight')?.value) || 0) };
+}
+function readLiftSetRows() {
+  const d = _liftDraft; if (!d || !d.setRows) return;
+  d.setRows.forEach((x, i) => {
+    const r = document.getElementById(`liftSetR${i}`), w = document.getElementById(`liftSetW${i}`);
+    if (r) x.reps = parseInt(r.value) || 0;
+    if (w) x.weight = Math.max(0, parseFloat(w.value) || 0);
+  });
+}
+function renderLiftSetRows() {
+  const d = _liftDraft, box = document.getElementById('liftSetRows'), btn = document.getElementById('liftSetsToggle');
+  if (!d || !box) return;
+  const grid = document.querySelector('#liftResult .lift-form-grid');
+  if (!d.setRows) {
+    box.innerHTML = ''; box.style.display = 'none';
+    grid?.classList.remove('sets-open');
+    if (btn) btn.textContent = 'Sets varied? Edit each set ▾';
+    return;
+  }
+  const sec = d.unit === 'sec';
+  box.style.display = '';
+  grid?.classList.add('sets-open');
+  box.innerHTML = `<div class="lift-set-head"><span></span><span>${sec ? 'Sec' : 'Reps'}</span><span>Lbs${d.side ? ' each' : ''}</span><span></span></div>` +
+    d.setRows.map((x, i) => `<div class="lift-set-row"><span class="lift-set-n">Set ${i + 1}</span>
+      <input id="liftSetR${i}" type="number" inputmode="numeric" min="1" value="${x.reps || ''}" aria-label="Set ${i + 1} ${sec ? 'seconds' : 'reps'}"/>
+      <input id="liftSetW${i}" type="number" inputmode="decimal" min="0" step="2.5" placeholder="BW" value="${x.weight > 0 ? x.weight : ''}" aria-label="Set ${i + 1} lbs"/>
+      ${d.setRows.length > 1 ? `<button type="button" class="lift-set-x" onclick="removeLiftSetRow(${i})" aria-label="Remove set ${i + 1}">✕</button>` : '<span></span>'}</div>`).join('') +
+    `<button type="button" class="lift-set-add" onclick="addLiftSetRow()">+ Add set</button>`;
+  if (btn) btn.textContent = 'Same for every set ▴';
+}
+function toggleLiftSetRows() {
+  const d = _liftDraft; if (!d) return;
+  if (d.setRows) {
+    // Back to one line: use the heaviest set
+    readLiftSetRows();
+    const rows = d.setRows.filter(x => x.reps > 0), top = rows.length ? liftTopSet(rows) : null;
+    if (top) {
+      document.getElementById('liftSets').value = rows.length;
+      document.getElementById('liftReps').value = top.reps;
+      document.getElementById('liftWeight').value = top.weight > 0 ? top.weight : '';
+    }
+    d.setRows = null;
+  } else {
+    const g = readLiftGrid();
+    d.setRows = Array.from({ length: Math.min(g.sets, 20) }, () => ({ reps: g.reps, weight: g.weight }));
+  }
+  renderLiftSetRows();
+}
+function addLiftSetRow() {
+  const d = _liftDraft; if (!d || !d.setRows || d.setRows.length >= 20) return;
+  readLiftSetRows();
+  const last = d.setRows[d.setRows.length - 1];
+  d.setRows.push({ reps: last ? last.reps : 10, weight: last ? last.weight : 0 });
+  renderLiftSetRows();
+  document.getElementById(`liftSetR${d.setRows.length - 1}`)?.focus();
+}
+function removeLiftSetRow(i) {
+  const d = _liftDraft; if (!d || !d.setRows || d.setRows.length < 2) return;
+  readLiftSetRows(); d.setRows.splice(i, 1); renderLiftSetRows();
 }
 
 function setLiftUnit(u) {
   const d = _liftDraft; if (!d || d.unit === u) return;
   const vals = ['liftSets', 'liftReps', 'liftWeight'].map(id => document.getElementById(id)?.value);
+  readLiftSetRows();
+  const keepRows = d.setRows;
   d.unit = u;
   const nm = document.getElementById('liftExercise')?.value; if (nm) d.name = nm;
   openLiftForm(d);
+  if (keepRows) { d.setRows = keepRows.map(x => ({ ...x, reps: u === 'sec' ? 30 : 10 })); renderLiftSetRows(); }
   ['liftSets', 'liftWeight'].forEach((id, i) => { const el = document.getElementById(id); if (el) el.value = vals[i ? 2 : 0]; });
   const r = document.getElementById('liftReps'); if (r) r.value = u === 'sec' ? 30 : 10;
 }
@@ -8195,9 +8297,16 @@ async function saveLift() {
   if (!d) return;
   const name = (document.getElementById('liftExercise')?.value || '').trim();
   if (!name) { showToast('Add an exercise name'); return; }
-  const sets = Math.max(1, parseInt(document.getElementById('liftSets').value) || 1);
-  const reps = parseInt(document.getElementById('liftReps').value) || 0;
-  const weight = Math.max(0, parseFloat(document.getElementById('liftWeight').value) || 0);
+  let { sets, reps, weight } = readLiftGrid();
+  readLiftSetRows();
+  // Per-set rows: keep them only if the sets actually differ; summary = heaviest set
+  const details = d.setRows ? liftDetailsNorm(d.setRows) : null;
+  if (d.setRows) {
+    const rows = d.setRows.filter(x => x.reps > 0);
+    if (!rows.length) { showToast(d.unit === 'sec' ? 'Add seconds' : 'Add reps'); return; }
+    const top = liftTopSet(rows); sets = rows.length; reps = top.reps; weight = top.weight;
+  }
+  const set_details = details;
   const unit = d.unit === 'sec' ? 'sec' : 'reps', side = !!document.getElementById('liftSide')?.checked, unitCol = liftUnitCol(unit, side);
   if (reps < 1) { showToast(unit === 'sec' ? 'Add seconds' : 'Add reps'); return; }
   // Keep one name per exercise so progress stays together
@@ -8208,14 +8317,14 @@ async function saveLift() {
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   try {
     if (d.editId) {
-      await api(`lifts?id=${d.editId}`, { method: 'PATCH', body: { exercise, muscle_group, sets, reps, weight, unit: unitCol } });
+      await api(`lifts?id=${d.editId}`, { method: 'PATCH', body: { exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details } });
       const row = _lifts.find(l => l.id === d.editId);
-      if (row) Object.assign(row, { exercise, muscle_group, sets, reps, weight, unit, side });
+      if (row) Object.assign(row, { exercise, muscle_group, sets, reps, weight, unit, side, details });
       showToast('Updated');
     } else {
-      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol } });
+      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details } });
       const saved = Array.isArray(res) ? res[0] : res;
-      const entry = normLift({ id: (saved && saved.id) || Date.now(), date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol });
+      const entry = normLift({ id: (saved && saved.id) || Date.now(), date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details });
       _lifts.push(entry);
       showToast(isLiftPR(entry) ? `New PR — ${liftNum(weight)} lbs on ${exercise}` : `Logged ${exercise}`);
     }
@@ -8263,7 +8372,7 @@ function showLiftProgress(name) {
   hist.forEach(l => {
     const s = byDate.get(l.date) || { date: l.date, top: 0, vol: 0, reps: 0, topReps: 0, entries: [] };
     s.top = Math.max(s.top, l.weight); s.vol += liftVol(l);
-    s.reps += l.sets * l.reps; s.topReps = Math.max(s.topReps, l.reps);
+    s.reps += liftTotalReps(l); s.topReps = Math.max(s.topReps, l.reps);
     s.entries.push(l); byDate.set(l.date, s);
   });
   const sessions = [...byDate.values()];
@@ -8629,6 +8738,7 @@ function liftTarget(last, prev, readiness) {
 function applyLiftTarget() {
   const t = _liftDraft?.target;
   if (!t) return;
+  if (_liftDraft.setRows) { _liftDraft.setRows = null; renderLiftSetRows(); }
   document.getElementById('liftSets').value = t.sets;
   document.getElementById('liftReps').value = t.reps;
   document.getElementById('liftWeight').value = t.weight > 0 ? t.weight : '';
