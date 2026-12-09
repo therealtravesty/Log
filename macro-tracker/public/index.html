@@ -582,6 +582,12 @@
   .lib-drop { color: var(--text-3); margin-top: 3px; }
   .lib-dups .pill-btn { margin-top: 10px; height: 38px; width: 100%; }
   /* ── Typing mode in the add-food sheet ── */
+  .fdd-x { border: none; background: none; color: var(--text-3); font-size: 13px; padding: 6px 4px; cursor: pointer; flex-shrink: 0; opacity: 0.7; }
+  .fdd-confirm { background: var(--bg); align-items: center; }
+  .fdd-q { font-size: 13px; color: var(--text); }
+  .fdd-sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+  .fdd-btn { border: 0.5px solid var(--border-med); background: var(--surface); color: var(--text); border-radius: 14px; padding: 6px 11px; font: 500 12px 'DM Sans', system-ui, sans-serif; cursor: pointer; flex-shrink: 0; }
+  .fdd-btn.danger { color: #E24B4A; border-color: rgba(226,75,74,0.4); }
   .food-db-inline { margin-top: 8px; border: 0.5px solid var(--border-med); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
   .sheet-typing-bar { display: none; align-items: center; justify-content: space-between; padding: 0 18px 8px; font-size: 13px; color: var(--text-2); }
   .sheet-typing-bar button { border: none; background: none; font: 600 14px 'DM Sans', system-ui, sans-serif; color: var(--blue); padding: 4px 0; cursor: pointer; }
@@ -932,6 +938,11 @@
   .lift-set-x { border: none; background: none; color: var(--text-3); font-size: 15px; cursor: pointer; padding: 0; }
   .lift-set-add { margin-top: 8px; border: 0.5px dashed var(--border-med); background: none; color: var(--text-2); border-radius: var(--radius); padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
   .lift-sets-toggle { display: block; margin-top: 10px; border: none; background: none; padding: 0; color: var(--blue, #378ADD); font-size: 13px; cursor: pointer; font-family: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .lift-day-label { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); margin: 2px 0 6px; }
+  .lift-day-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .lift-day-chip { border: 0.5px solid var(--border-med); background: var(--surface); color: var(--text-2); border-radius: 16px; padding: 6px 12px; font: 500 13px 'DM Sans', system-ui, sans-serif; cursor: pointer; }
+  .lift-day-chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .lift-recent.done { opacity: 0.55; }
   .lift-side { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 13px; color: var(--text); flex-wrap: wrap; }
   .lift-side input { width: 16px; height: 16px; margin: 0; accent-color: var(--text); }
   .lift-side span { font-size: 11px; color: var(--text-3); flex-basis: 100%; padding-left: 22px; margin-top: -2px; }
@@ -1445,6 +1456,7 @@
     <div id="liftReadiness"></div>
     <div class="card">
       <div class="section-title">Strength</div>
+      <div id="liftDayPick"></div>
       <div id="liftSession"></div>
       <div id="liftItems"></div>
       <div class="exercise-add-row" style="margin-top:12px;">
@@ -6919,16 +6931,41 @@ function renderFoodDbDropdown(query) {
       ${scored.length} match${scored.length === 1 ? '' : 'es'} from your foods
     </div>
     ${scored.map(({f}) => `
-      <div onclick="logFoodFromDb(${f.id})" style="display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;border-bottom:0.5px solid var(--border);transition:background 0.12s;" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background='transparent'">
+      <div id="fdd-${f.id}" onclick="logFoodFromDb(${f.id})" style="display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;border-bottom:0.5px solid var(--border);transition:background 0.12s;" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background='transparent'">
         <div style="flex:1;min-width:0;">
-          <div style="font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.name}</div>
+          <div style="font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(f.name)}</div>
           <div style="font-size:11px;color:var(--text-3);font-family:'DM Mono',monospace;margin-top:1px;">${f.cal} kcal · ${f.pro}g P · ${f.carb}g C · ${f.fat}g F</div>
         </div>
+        <button class="fdd-x" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); askForgetFood(${f.id})" aria-label="Remove ${escapeHtml(f.name)} from your foods">✕</button>
         <span style="font-size:18px;color:var(--text-3);flex-shrink:0;line-height:1;">+</span>
       </div>`).join('')}
     <div style="font-size:11px;color:var(--text-3);padding:8px 12px;text-align:center;background:var(--bg);">
       Press Enter to search the web instead
     </div>`;
+}
+
+// ── Remove a bad saved food right from the search matches ──
+function askForgetFood(id) {
+  const f = _customFoods.find(x => x.id === id), row = document.getElementById('fdd-' + id);
+  if (!f || !row) return;
+  row.onclick = null; row.style.cursor = 'default'; row.classList.add('fdd-confirm');
+  row.innerHTML = `<div style="flex:1;min-width:0;"><div class="fdd-q">Remove <b>${escapeHtml(f.name)}</b> from your foods?</div>
+      <div class="fdd-sub">It won't show up as a match again. Foods you already logged stay as they are.</div></div>
+    <button class="fdd-btn danger" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); forgetFood(${id})">Remove</button>
+    <button class="fdd-btn" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); renderFoodDbDropdown(document.getElementById('searchInput').value.trim().toLowerCase())">Keep</button>`;
+}
+async function forgetFood(id) {
+  const f = _customFoods.find(x => x.id === id); if (!f) return;
+  // Remove every saved copy of this product (merged names included), so it can't come back as a match
+  const group = libraryGroups().find(g => g.some(x => x.id === id)) || [f];
+  try {
+    for (const x of group) await api(`custom-foods?id=${x.id}`, { method: 'DELETE' });
+    const ids = new Set(group.map(x => x.id));
+    _customFoods = _customFoods.filter(x => !ids.has(x.id)); cacheSet('customFoods', _customFoods);
+    showToast(`Removed ${f.name} from your foods`);
+  } catch (e) { showToast('Could not remove — try again'); }
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  if (q.length >= 2) renderFoodDbDropdown(q); else hideFoodDbDropdown();
 }
 
 async function logFoodFromDb(id) {
@@ -8009,10 +8046,52 @@ function renderLift() {
   renderLiftRecents();
 }
 
+// ── Training day: pick the kind of day, get your exercises for it ──
+const LIFT_DAYS = [
+  ['abs', 'Abs', ['upperAbs', 'lowerAbs', 'obliques']],
+  ['legs', 'Legs', ['quads', 'hamstrings', 'calves', 'adductors']],
+  ['glutes', 'Glutes', ['glutes', 'abductors']],
+  ['back', 'Back & Biceps', ['lats', 'upperBack', 'traps', 'lowerBack', 'biceps', 'rearDelt', 'forearms']],
+  ['chest', 'Chest & Triceps', ['upperChest', 'lowerChest', 'triceps', 'frontDelt', 'sideDelt']],
+  ['free', 'Free day', null],
+];
+function liftDayKey() { return 'liftDay_' + liftDateStr(); }
+function getLiftDay() { try { return localStorage.getItem(liftDayKey()) || ''; } catch (_) { return ''; } }
+function setLiftDay(k) {
+  try { if (getLiftDay() === k) localStorage.removeItem(liftDayKey()); else localStorage.setItem(liftDayKey(), k); } catch (_) {}
+  renderLiftRecents();
+}
+function liftFitsDay(l, regions) { return liftRegions(l).p.some(r => regions.includes(r)); }
+function renderLiftDayPick() {
+  const el = document.getElementById('liftDayPick'); if (!el) return;
+  const cur = getLiftDay();
+  el.innerHTML = `<div class="lift-day-label">Training today</div><div class="lift-day-chips">${LIFT_DAYS.map(([k, label]) =>
+    `<button class="lift-day-chip${cur === k ? ' on' : ''}" onclick="setLiftDay('${k}')">${label}</button>`).join('')}</div>`;
+}
+
 function renderLiftRecents() {
   const el = document.getElementById('liftRecents');
   if (!el) return;
+  renderLiftDayPick();
   const q = (document.getElementById('liftQuery')?.value || '').trim().toLowerCase();
+  const day = LIFT_DAYS.find(d => d[0] === getLiftDay() && d[2]);
+  if (day && !q) {
+    // Every exercise you've logged for this kind of day; ones already done today drop to the bottom
+    const today = liftDateStr();
+    const doneToday = new Set(_lifts.filter(l => l.date === today).map(l => liftKey(l.exercise)));
+    const all = liftExerciseIndex().filter(l => liftFitsDay(l, day[2]));
+    const list = [...all.filter(l => !doneToday.has(liftKey(l.exercise))), ...all.filter(l => doneToday.has(liftKey(l.exercise)))].slice(0, 30);
+    _liftRecentList = list;
+    const done = list.filter(l => doneToday.has(liftKey(l.exercise))).length;
+    el.innerHTML = renderLiftRoutines() + `<div class="section-title" style="margin-bottom:2px;">Your ${day[1].toLowerCase()} exercises · ${list.length}${done ? ` · ${done} done` : ''}</div>` +
+      (list.length ? list.map((l, i) => { const d = doneToday.has(liftKey(l.exercise));
+        return `<div class="lift-recent${d ? ' done' : ''}" onclick="pickLiftRecent(${i})">
+        <div style="min-width:0;"><div class="lift-item-name">${escapeHtml(l.exercise)}</div>
+        <div class="lift-item-sub">${d ? 'Done today' : `Last: ${liftFmt(l)} · ${liftAgo(l.date)}`}</div></div>
+        <span style="color:var(--text-3);font-size:${d ? 15 : 20}px;line-height:1;">${d ? '✓' : '+'}</span></div>`; }).join('')
+      : `<div class="empty-msg" style="padding:4px 0;">No ${day[1].toLowerCase()} exercises logged yet. Look one up above and it'll show here next time.</div>`);
+    return;
+  }
   let list = liftExerciseIndex();
   if (q) {
     const words = q.split(/\s+/).filter(w => w.length > 1);
