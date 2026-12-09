@@ -102,6 +102,8 @@ const BODY_RULES = [
   [/adduct/, ['adductors'], []],
   [/close[- ]?grip bench/, ['triceps'], ['lowerChest', 'frontDelt']],
   [/tricep dip|bench dip/, ['triceps'], ['lowerChest', 'frontDelt']],
+  // Plank hip dips / hip twists are core work, not dips
+  [/hip dips?|hip twists?|plank.*(dip|twist)/, ['obliques'], ['upperAbs', 'lowerAbs']],
   [/\bdips?\b/, ['triceps', 'lowerChest'], ['frontDelt']],
   [/tricep|pushdown|skull ?crusher|kickback|french press/, ['triceps'], []],
   [/leg curl|hamstring curl|nordic/, ['hamstrings'], []],
@@ -109,7 +111,7 @@ const BODY_RULES = [
   [/curl/, ['biceps'], ['forearms']],
   [/leg extension/, ['quads'], []],
   [/calf|calves/, ['calves'], []],
-  [/reverse fly|rear delt|face pull/, ['rearDelt'], ['upperBack', 'traps']],
+  [/reverse.*fl(y|ye)|rear delt|face pull|bent[- ]over.*fl(y|ye)/, ['rearDelt'], ['upperBack', 'traps']],
   [/(low[- ]?to[- ]?high|incline|upward).*(fly|flye|cross)/, ['upperChest'], ['lowerChest', 'frontDelt']],
   [/(high[- ]?to[- ]?low|decline|downward).*(fly|flye|cross)/, ['lowerChest'], ['upperChest']],
   [/\bfly|flye|pec deck|cable cross/, ['lowerChest'], ['upperChest', 'frontDelt']],
