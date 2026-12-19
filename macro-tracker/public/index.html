@@ -8027,10 +8027,14 @@ function renderLift() {
   if (sub) sub.textContent = days
     ? [`${days} workout day${days === 1 ? '' : 's'} this week`, liftTotalVol(wk) ? `${liftNum(liftTotalVol(wk))} lbs lifted` : '', cardioMin ? `${cardioMin} min cardio` : ''].filter(Boolean).join(' · ')
     : 'Nothing logged this week yet';
-  renderCardio(date);
-  renderCardioZones(date);
-  renderLiftReadiness(date);
-  renderLiftMuscles(date);
+  // Each card draws on its own: if one fails (e.g. odd Garmin data), the rest of the tab —
+  // above all today's lift list — still updates, and the failure is named instead of hidden.
+  const failed = [];
+  const safe = (label, fn) => { try { fn(); } catch (e) { console.error(`[Workouts] ${label} failed`, e); failed.push(label); } };
+  safe('Cardio', () => renderCardio(date));
+  safe('Heart-rate zones', () => renderCardioZones(date));
+  safe('Recovery', () => renderLiftReadiness(date));
+  safe('Muscles worked', () => renderLiftMuscles(date));
 
   const items = _lifts.filter(l => l.date === date).sort(liftCmp);
   const el = document.getElementById('liftItems');
@@ -8051,8 +8055,9 @@ function renderLift() {
         </div>`).join('') +
         `<div class="lift-total"><span>${items.length} exercise${items.length === 1 ? '' : 's'}${total ? ` · ${liftNum(total)} lbs` : ''}</span><button class="result-retry" style="font-size:12px;" onclick="saveLiftRoutine()">Save as routine</button></div>`;
     }
+    if (failed.length) el.insertAdjacentHTML('beforeend', `<div class="search-hint" style="margin:6px 0 0;">Couldn't draw: ${failed.join(', ')}. Your logged lifts are saved — reopen the app, and send me a screenshot if this stays.</div>`);
   }
-  renderLiftRecents();
+  safe('Exercise list', () => renderLiftRecents());
 }
 
 // ── Training day: pick the kind of day, get your exercises for it ──
