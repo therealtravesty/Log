@@ -622,12 +622,21 @@ Write the check-in now.`.replace(/\n{3,}/g, '\n\n');
 
     // ── Call Claude (newest model first, older one as a fallback) ──
     let aData = null, lastErr = '';
+    // Thinking off: the newer model otherwise spends most of its output budget reasoning
+    // out of sight, and the written check-in gets cut off (Dec 2026: 2,000 tokens out,
+    // ~300 of them visible). If a model doesn't accept the setting, retry it without.
+    const callClaude = (model, noThinking) => fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model, max_tokens: 2500, ...(noThinking ? { thinking: { type: 'disabled' } } : {}), system: systemPrompt, messages: [{ role: 'user', content: dataBlock }] }),
+    });
     for (const model of MODELS) {
-      const aRes = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model, max_tokens: 2000, system: systemPrompt, messages: [{ role: 'user', content: dataBlock }] }),
-      });
+      let aRes = await callClaude(model, true);
+      if (aRes.status === 400) {
+        const t = await aRes.text();
+        if (/thinking/i.test(t)) aRes = await callClaude(model, false);
+        else { lastErr = `400: ${t.slice(0, 200)}`; continue; }
+      }
       if (aRes.ok) { aData = await aRes.json(); aData._model = model; break; }
       lastErr = `${aRes.status}: ${(await aRes.text()).slice(0, 200)}`;
       if (![400, 404].includes(aRes.status)) break; // only fall back when the model itself is unavailable
@@ -636,8 +645,11 @@ Write the check-in now.`.replace(/\n{3,}/g, '\n\n');
     let message = (aData.content || []).map(b => b.text || '').join('').trim();
     // If it still ran out of room, end at the last complete sentence rather than mid-thought
     if (aData.stop_reason === 'max_tokens') {
-      const cut = Math.max(message.lastIndexOf('. '), message.lastIndexOf('.\n'), message.lastIndexOf('! '), message.lastIndexOf('? '));
-      if (cut > message.length * 0.5) message = message.slice(0, cut + 1).trim();
+      const ends = ['. ', '.\n', '! ', '? ', '.\u201d '].map(x => message.lastIndexOf(x));
+      const cut = Math.max(...ends, message.endsWith('.') ? message.length - 1 : -1);
+      if (cut > 0) message = message.slice(0, cut + 1).trim();
+      // Never show a lone fragment as if it were the whole check-in
+      if (cut <= 0 || message.length < 200) return json(502, { error: 'The coach ran out of room before finishing — tap Refresh to try again' });
     }
 
     return json(200, {
@@ -646,6 +658,7 @@ Write the check-in now.`.replace(/\n{3,}/g, '\n\n');
       model: aData._model,
       data_summary: { current_weight: latest?.lbs ?? null, rate_28d: rate28, workout_days_this_week: weeks[0].workoutDays, food_days_30d: f30.days },
       tokens: { in: aData.usage?.input_tokens, out: aData.usage?.output_tokens },
+      stop: aData.stop_reason, blocks: (aData.content || []).map(b => b.type),
     });
   } catch (e) {
     return json(500, { error: e.message || 'Internal error' });

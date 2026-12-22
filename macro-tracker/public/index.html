@@ -5671,11 +5671,10 @@ async function refreshCoachAnalysis(opts = {}) {
       content.textContent = 'No response from coach. Try again.';
     }
   } catch(e) {
-    if (silent) { loadCoachFromCache(); return; } // keep the last analysis on a background failure
-    if (content) {
-      content.innerHTML = `<div style="color:var(--red-text);font-size:13px;padding:1rem;">Coach error: ${e.message || 'unknown'}</div>`;
-    }
-    showToast('Coach error: ' + (e.message || 'unknown'));
+    // Keep the last check-in on screen either way; say what went wrong in a toast
+    loadCoachFromCache();
+    if (silent) return;
+    showToast(e.message || 'Coach error — try again');
   } finally {
     _coachBusy = false;
     if (btn) { btn.textContent = 'Refresh'; btn.disabled = false; }
