@@ -1987,6 +1987,7 @@ async function api(path, options = {}) {
     method,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     body: options.body != null ? JSON.stringify(options.body) : undefined,
+    keepalive: options.keepalive === true, // finishes even if you leave the app right away
   }).then(async res => {
     if (!res.ok) {
       const errText = await res.text();
@@ -2311,6 +2312,9 @@ async function loadAllFromServer() {
       if (!next[r.date]) next[r.date] = [];
       next[r.date].push(dbRowToFood(r));
     });
+    // Foods added in the last few seconds may not be in this answer yet
+    const got = new Set(rows.map(r => r.food_id));
+    _savingFoods.forEach(({ food, date }, id) => { if (!got.has(id)) (next[date] = next[date] || []).push(food); });
     _allFoods = next;
     if (!keepOld) _foodsFloor = since;
     // Only the recent window is saved on the phone (keeps local storage small)
@@ -2524,9 +2528,8 @@ function dbRowToFood(r) {
 
 function getActiveFoods() { return _allFoods[activeDate] || []; }
 
-async function addFood(food, meal) {
-  const mealVal = meal || pendingMeal || 'uncategorized';
-  const row = {
+function foodToRow(food, mealVal) {
+  return {
     profile_id: activeProfileId, date: activeDate, food_id: food.id > 0 ? Math.floor(food.id) : null,
     name: food.name || '',
     cal:     Math.round(food.cal    || 0),
@@ -2550,6 +2553,40 @@ async function addFood(food, meal) {
     base_sod:     Math.round(food.baseSod     || food.sod    || 0),
     base_fib:     Math.round(food.baseFib     || food.fib    || 0),
   };
+}
+
+// Add a food and show it straight away; the save finishes in the background. If the
+// server refuses it, the food comes back off the log and a message says so.
+const _savingFoods = new Map(); // food id → { food, date, done }
+async function addFoodNow(food, meal) {
+  const mealVal = meal || pendingMeal || 'uncategorized', date = activeDate, profile = activeProfileId;
+  const entry = { ...food, meal: mealVal, dbId: undefined };
+  const row = foodToRow(entry, mealVal);
+  (_allFoods[date] = _allFoods[date] || []).push(entry);
+  const job = { food: entry, date, done: null };
+  _savingFoods.set(entry.id, job);
+  const store = () => { if (activeProfileId === profile) cacheSet('allFoods', _allFoods); };
+  job.done = api('foods', { method: 'POST', body: row, keepalive: true }).then(result => {
+    const saved = Array.isArray(result) ? result[0] : result;
+    entry.dbId = saved?.id;
+    store();
+    // Remember it a little longer, in case a refresh that started earlier comes back without it
+    setTimeout(() => { if (_savingFoods.get(entry.id) === job) _savingFoods.delete(entry.id); }, 15000);
+  }).catch(e => {
+    console.warn('[addFoodNow] save failed:', e.message);
+    _savingFoods.delete(entry.id);
+    if (activeProfileId !== profile) return;
+    _allFoods[date] = (_allFoods[date] || []).filter(f => f.id !== entry.id);
+    if (!_allFoods[date].length) delete _allFoods[date];
+    store(); renderToday();
+    showToast(`Couldn't save ${entry.name}, so it was removed. Try again.`);
+  });
+  setTimeout(() => { store(); autoLearnCustomFood(food).catch(() => {}); }, 0);
+}
+
+async function addFood(food, meal) {
+  const mealVal = meal || pendingMeal || 'uncategorized';
+  const row = foodToRow(food, mealVal);
   const result = await api('foods', { method: 'POST', body: row });
   const saved = Array.isArray(result) ? result[0] : result;
   const savedFood = { ...food, meal: mealVal, dbId: saved?.id };
@@ -2593,6 +2630,8 @@ async function autoLearnCustomFood(food) {
   entry.quality = food.quality || prev?.quality || null;   // keep ingredient data once known
   entry.barcode = food.barcode || prev?.barcode || null;
   entry.aliases = prev?.aliases || [];
+  // Logged again exactly as saved: nothing to update
+  if (prev && prev.id > 0 && Object.keys(entry).every(k => k === 'aliases' || JSON.stringify(prev[k] ?? null) === JSON.stringify(entry[k] ?? null))) return;
   // Same product already in the library under another name, with an equal or
   // better source? Don't make a second copy; remember this name as an alias.
   const canon = libraryEntryFor(entry.name);
@@ -2629,6 +2668,10 @@ async function autoLearnCustomFood(food) {
 }
 
 async function removeFood(food) {
+  // Just added and still saving? Wait for its database id, so the delete reaches the server
+  const job = _savingFoods.get(food.id);
+  if (job && !food.dbId) { await job.done; if (job.food.dbId) food.dbId = job.food.dbId; }
+  _savingFoods.delete(food.id);
   if (food.dbId) {
     await api(`foods?id=${food.dbId}`, { method: 'DELETE'});
   }
@@ -3074,7 +3117,13 @@ function isWholeFood(name) {
 // ("flavored") and near-spellings ("bluberry") are ignored. Conservative: every
 // word on each side must match one on the other.
 const PRODUCT_FILLER = new Set('flavored flavor flavour the of with and a an original classic size pack'.split(' '));
+const _tokenCache = new Map();
 function productTokens(name) {
+  const hit = _tokenCache.get(name); if (hit) return hit;
+  if (_tokenCache.size > 5000) _tokenCache.clear();
+  const t = splitProductTokens(name); _tokenCache.set(name, t); return t;
+}
+function splitProductTokens(name) {
   return [...new Set(String(name || '').toLowerCase().replace(/&/g, ' and ').replace(/-/g, '').replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/).filter(Boolean).map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
     .filter(w => !PRODUCT_FILLER.has(w)))];
@@ -3461,7 +3510,7 @@ async function repeatMeal(meal, btn) {
   if (!src) return;
   try {
     let seq = 0;
-    for (const f of src.foods) { const { dbId, ...rest } = f; await addFood({ ...rest, id: nextFoodId() }, meal); }
+    for (const f of src.foods) { const { dbId, ...rest } = f; await addFoodNow({ ...rest, id: nextFoodId() }, meal); }
     renderToday();
     showToast(`Added ${src.foods.length} item${src.foods.length === 1 ? '' : 's'} from ${src.label}`);
     if (btn) { btn.textContent = 'Added ✓'; btn.classList.add('done'); btn.disabled = true; }
@@ -3732,12 +3781,13 @@ function scaledFood(f, mult) {
   delete out.dbId;
   return out;
 }
-function renderSheetRecent() {
+function renderSheetRecent(sameList = false) {
   const el = document.getElementById('sheetRecent'); if (!el) return;
+  if (!sameList) { _servMult = {}; _openRec = null; _recAdded.clear(); clearTimeout(_recTimer); _recTimer = null; }
   const meal = getActiveMealTab();
   const label = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snacks: 'snack' }[meal] || meal;
   const src = findRepeatSource(meal);
-  _recentFoodsCache = rankedRecents(meal);
+  if (!sameList) _recentFoodsCache = rankedRecents(meal);
   let html = '';
   if (src) {
     const t = totals(src.foods);
@@ -3759,27 +3809,35 @@ function renderSheetRecent() {
         <div class="rec-main"><div class="rec-name">${escapeHtml(f.name)}</div>
           <div class="rec-sub">${times}${sf.cal} kcal · ${sf.pro}g P${f.servingLabel && f.servingLabel !== '1 serving' ? ' · ' + escapeHtml(f.servingLabel) : ''}</div></div>
         ${qualityBadge(sf)}
-        <button class="rec-plus" id="recadd-${i}" onclick="event.stopPropagation();addRecent(${i})" aria-label="Add ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="rec-plus${_recAdded.has(i) ? ' added' : ''}" id="recadd-${i}" onclick="event.stopPropagation();addRecent(${i})" aria-label="Add ${escapeHtml(f.name)}">${_recAdded.has(i) ? REC_CHECK : '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'}</button>
       </div>
       <div class="rec-serv">${chips}<div class="serv-macro">${sf.cal} kcal<br>${sf.pro}g P · ${sf.carb}g C</div></div>
     </div>`;
   }).join('');
   el.innerHTML = html;
 }
-function toggleRec(i) { _openRec = _openRec === i ? null : i; renderSheetRecent(); }
-function setRecServ(i, v) { _servMult[i] = v; _openRec = i; renderSheetRecent(); }
-async function addRecent(i) {
-  const r = _recentFoodsCache[i]; if (!r) return;
+// Opening a row or changing its servings redraws the same list, so rows never move under your finger
+function toggleRec(i) { _openRec = _openRec === i ? null : i; renderSheetRecent(true); }
+function setRecServ(i, v) { _servMult[i] = v; _openRec = i; renderSheetRecent(true); }
+const REC_CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let _recAdded = new Set(), _recTimer = null;
+function addRecent(i) {
+  const r = _recentFoodsCache[i]; if (!r || _recAdded.has(i)) return; // a second tap doesn't add it twice
   const mult = _servMult[i] || r.f.servingMult || 1;
+  _recAdded.add(i); _openRec = null;
+  addFoodNow({ ...scaledFood(r.f, mult), id: nextFoodId() }, getActiveMealTab());
   const btn = document.getElementById('recadd-' + i);
-  try {
-    await addFood({ ...scaledFood(r.f, mult), id: nextFoodId() }, getActiveMealTab());
-    if (btn) { btn.classList.add('added'); btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; }
-    showToast(`Added ${r.f.name}`);
-    _servMult = {}; _openRec = null;
-    renderToday();
-    setTimeout(renderSheetRecent, 600); // let the ✓ register before the list re-ranks
-  } catch (e) { showToast('Could not add — try again'); }
+  if (btn) { btn.classList.add('added'); btn.innerHTML = REC_CHECK; document.getElementById('rec-' + i)?.classList.remove('open'); }
+  showToast(`Added ${r.f.name}`);
+  // Let the ✓ paint first; re-rank once you've stopped tapping
+  requestAnimationFrame(() => setTimeout(renderToday, 0));
+  clearTimeout(_recTimer);
+  _recTimer = setTimeout(settleRecents, 1500);
+}
+function settleRecents() {
+  _recTimer = null;
+  if (_openRec != null) { _recTimer = setTimeout(settleRecents, 1500); return; }
+  renderSheetRecent();
 }
 // Tapping a tile opens the camera directly (no Photo Library / Take Photo /
 // Choose File menu). "From Photos" opens the standard picker for screenshots
@@ -5241,8 +5299,8 @@ async function confirmAdd() {
   const btn = document.querySelector('.confirm-btn');
   if (btn) { btn.textContent = 'Saving...'; btn.disabled = true; }
   try {
-    await addFood(pendingFood, meal);
-    // addFood() already saved this to your food library (per serving, deduped
+    await addFoodNow(pendingFood, meal);
+    // addFoodNow() already saved this to your food library (per serving, deduped
     // by name), so there's no second save here — it used to overwrite the
     // library with the multiplied totals when servings weren't 1.
     pendingFood = null;
@@ -5791,7 +5849,7 @@ async function logSavedMeal(id) {
     let seq = 0;
     for (const f of meal.foods) {
       const { dbId, ...foodData } = f;
-      await addFood({ ...foodData, id: nextFoodId() }, targetMeal);
+      await addFoodNow({ ...foodData, id: nextFoodId() }, targetMeal);
     }
     renderToday(); showToast('Logged: '+ meal.name);
   } catch(e) {
@@ -5878,7 +5936,7 @@ function getRecentFoods(limit = 15) {
   return recents;
 }
 
-function renderRecentFoods() { if (document.body.classList.contains('sheet-open')) renderSheetRecent(); }
+function renderRecentFoods() { if (document.body.classList.contains('sheet-open') && !_recTimer) renderSheetRecent(_openRec != null); }
 
 async function logRecentFood(idx) {
   const f = _recentFoodsCache[idx];
@@ -7060,7 +7118,7 @@ async function logFoodFromDb(id) {
     baseCal: f.cal, basePro: f.pro, baseCarb: f.carb, baseFat: f.fat,
     baseSatFat: f.satFat||0, baseSug: f.sug||0, baseSod: f.sod||0, baseFib: f.fib||0 };
   try {
-    await addFood(food, meal);
+    await addFoodNow(food, meal);
     document.getElementById('searchInput').value = '';
     hideFoodDbDropdown();
     renderToday();
