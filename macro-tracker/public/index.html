@@ -454,8 +454,14 @@
   .lib-acts .pill-btn { height: 30px; font-size: 12px; padding: 0 14px; }
   .lib-wait { font-size: 12px; color: var(--text-3); }
   .lib-all { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; flex-wrap: wrap; }
-  .update-pill { position: fixed; z-index: 450; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -80px); height: 38px; padding: 0 18px; border-radius: 19px; font: 600 13px 'DM Sans', system-ui, sans-serif; color: var(--text); cursor: pointer; transition: transform 0.45s cubic-bezier(.34,1.4,.64,1); }
-  .update-pill.on { transform: translate(-50%, 0); }
+  .update-pill { position: fixed; z-index: 450; left: 50%; bottom: var(--pill-b); transform: translate(-50%, 24px); opacity: 0; white-space: nowrap; height: 40px; padding: 0 18px; border-radius: 19px; font: 600 13px 'DM Sans', system-ui, sans-serif; border: none; background: #0F6E56; color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,0.18); cursor: pointer; transition: transform 0.45s cubic-bezier(.34,1.4,.64,1); }
+  .update-pill.on { transform: translate(-50%, 0); opacity: 1; }
+  /* Sits just above the tab bar (and above "Log food" on the Log tab), away from the status bar,
+     where iOS blurs whatever is underneath. Messages move up a step so the two never overlap. */
+  body { --pill-b: calc(max(10px, calc(env(safe-area-inset-bottom, 0px) - 12px)) + 76px); }
+  body.log-view { --pill-b: calc(max(10px, calc(env(safe-area-inset-bottom, 0px) - 12px)) + 134px); }
+  body.has-update:not(.sheet-open) .toast { bottom: calc(var(--pill-b) + 50px); }
+  body.sheet-open .update-pill { opacity: 0; pointer-events: none; }
   .photo-hint { width: 100%; min-height: 58px; resize: none; margin-top: 6px; padding: 10px 12px; font: 16px/1.4 'DM Sans', system-ui, sans-serif; color: var(--text); background: var(--surface); border: 0.5px solid var(--border-med); border-radius: 14px; outline: none; }
   .photo-hint:focus { border-color: var(--text-3); }
   .photo-hint-sub { font-size: 11px; color: var(--text-3); margin: 5px 2px 10px; }
@@ -1876,10 +1882,11 @@ if ('serviceWorker'in navigator && !location.hostname.includes('claudeuserconten
 function showUpdatePill() {
   if (document.getElementById('updatePill')) return;
   const b = document.createElement('button');
-  b.id = 'updatePill'; b.className = 'update-pill glass';
+  b.id = 'updatePill'; b.className = 'update-pill';
   b.textContent = 'Update ready · Tap to refresh';
   b.onclick = () => location.reload();
   document.body.appendChild(b);
+  document.body.classList.add('has-update');
   requestAnimationFrame(() => b.classList.add('on'));
 }
 
