@@ -1003,6 +1003,19 @@
     .bm-sil { fill: #2F2E2B; stroke: #55534E; } .bm-reg { stroke: #2F2E2B; } .bm-reg.none, .bm-none-dot { fill: #45433F; background: #45433F; } .bm-reg.sel { stroke: #E8F5EE; }
   }
   .lift-target { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; text-align: left; font: 500 13px 'DM Sans', system-ui, sans-serif; color: var(--text); background: var(--surface); border: 0.5px dashed var(--amber); border-radius: var(--radius); cursor: pointer; }
+  /* Keep the whole form, save button included, clear of the floating tab bar and status bar */
+  #liftResult { scroll-margin-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); scroll-margin-top: calc(16px + env(safe-area-inset-top, 0px)); }
+  #view-workouts button { font-family: 'DM Sans', system-ui, sans-serif; }
+  .lift-day-now { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 0 10px; font-size: 15px; font-weight: 500; color: var(--text); }
+  .lift-tgt { flex-shrink: 0; text-align: right; font: 500 12px 'DM Mono', monospace; color: var(--text); white-space: nowrap; }
+  .lift-tgt small { display: block; font: 400 10px 'DM Sans', system-ui, sans-serif; color: var(--text-3); margin-bottom: 1px; }
+  #liftMuscles .bm-head { margin-top: 0; padding-top: 0; border-top: none; }
+  .next-up { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg, 14px); padding: 14px 1.25rem 4px; margin-bottom: 12px; }
+  .next-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 0; border: none; border-top: 0.5px solid var(--border); background: none; text-align: left; color: var(--text); }
+  .next-row:first-of-type { border-top: none; }
+  .next-row b { display: block; font-size: 14px; font-weight: 500; }
+  .next-row .why { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .next-row .when { display: block; font-size: 11px; color: var(--green-text, #0F6E56); margin-bottom: 1px; }
   .lift-rir { margin: 14px 0 16px; }
   .lift-rir-label { font-size: 13px; color: var(--text); margin-bottom: 6px; }
   .lift-rir-label span { font-size: 11px; color: var(--text-3); }
@@ -1466,6 +1479,7 @@
       <button onclick="shiftLiftDay(1)" id="liftNextBtn" aria-label="Next day">›</button>
     </div>
     <div id="liftReadiness"></div>
+    <div id="liftNextUp"></div>
     <div class="card">
       <div class="section-title">Strength</div>
       <div id="liftDayPick"></div>
@@ -1493,11 +1507,10 @@
           </div>
         </div>
       </div>
-      <div class="search-hint" style="margin-top:6px;">Describe it, snap the machine, or pick one you've done before.</div>
       <div id="liftResult"></div>
       <div id="liftRecents" style="margin-top:14px;"></div>
-      <div id="liftMuscles"></div>
     </div>
+    <div class="card"><div id="liftMuscles"></div></div>
     <div class="card">
       <div class="section-title">Cardio &amp; activities</div>
       <div id="cardioItems"></div>
@@ -8042,6 +8055,7 @@ function renderLift() {
   safe('Heart-rate zones', () => renderCardioZones(date));
   safe('Recovery', () => renderLiftReadiness(date));
   safe('Muscles worked', () => renderLiftMuscles(date));
+  safe('Next up', () => renderLiftNextUp(date));
 
   const items = _lifts.filter(l => l.date === date).sort(liftCmp);
   const el = document.getElementById('liftItems');
@@ -8079,15 +8093,16 @@ const LIFT_DAYS = [
 function liftDayKey() { return 'liftDay_' + liftDateStr(); }
 function getLiftDay() { try { return localStorage.getItem(liftDayKey()) || ''; } catch (_) { return ''; } }
 function setLiftDay(k) {
-  _liftDayEdit = false;
+  _liftDayEdit = false; _liftDayOpen = false;
   try { if (getLiftDay() === k) localStorage.removeItem(liftDayKey()); else localStorage.setItem(liftDayKey(), k); } catch (_) {}
   renderLiftRecents();
+  renderLiftNextUp(liftDateStr());
 }
 // Which training days an exercise belongs to: your own label if you set one, otherwise
 // worked out from the muscles it hits. Labels live in settings so they sync across devices.
 function liftAutoDays(l) { return LIFT_DAYS.filter(d => d[2] && liftRegions(l).p.some(r => d[2].includes(r))).map(d => d[0]); }
 function liftDaysFor(l) { const o = (_settings && _settings.liftDays) || {}; return o[liftKey(l.exercise)] || liftAutoDays(l); }
-let _liftDayEdit = false;
+let _liftDayEdit = false, _liftDayOpen = false;
 function toggleLiftDayEdit() { _liftDayEdit = !_liftDayEdit; renderLiftRecents(); }
 async function toggleLiftDayMember(i, dayKey) {
   const l = _liftRecentList[i]; if (!l || !_settings) return;
@@ -8103,7 +8118,11 @@ async function toggleLiftDayMember(i, dayKey) {
 }
 function renderLiftDayPick() {
   const el = document.getElementById('liftDayPick'); if (!el) return;
-  const cur = getLiftDay();
+  const cur = getLiftDay(), chosen = LIFT_DAYS.find(d => d[0] === cur);
+  if (chosen && !_liftDayOpen) {
+    el.innerHTML = `<div class="lift-day-now"><span>${chosen[1]}${chosen[2] ? ' day' : ''}</span><button class="lift-day-edit" onclick="_liftDayOpen = true; renderLiftDayPick()">Change</button></div>`;
+    return;
+  }
   el.innerHTML = `<div class="lift-day-label">Training today</div><div class="lift-day-chips">${LIFT_DAYS.map(([k, label]) =>
     `<button class="lift-day-chip${cur === k ? ' on' : ''}" onclick="setLiftDay('${k}')">${label}</button>`).join('')}</div>`;
 }
@@ -8134,16 +8153,13 @@ function renderLiftRecents() {
       return;
     }
     const all = liftExerciseIndex().filter(l => liftDaysFor(l).includes(day[0]));
-    const list = [...all.filter(l => !doneToday.has(liftKey(l.exercise))), ...all.filter(l => doneToday.has(liftKey(l.exercise)))].slice(0, 30);
+    // Finished ones already show at the top of the card, so list only what's left
+    const list = all.filter(l => !doneToday.has(liftKey(l.exercise))).slice(0, 30);
     _liftRecentList = list;
-    const done = list.filter(l => doneToday.has(liftKey(l.exercise))).length;
-    el.innerHTML = renderLiftRoutines() + `<div class="lift-day-head"><span class="section-title" style="margin:0;">Your ${label} exercises · ${list.length}${done ? ` · ${done} done` : ''}</span><button class="lift-day-edit" onclick="toggleLiftDayEdit()">Edit</button></div>` +
-      (list.length ? list.map((l, i) => { const d = doneToday.has(liftKey(l.exercise));
-        return `<div class="lift-recent${d ? ' done' : ''}" onclick="pickLiftRecent(${i})">
-        <div style="min-width:0;"><div class="lift-item-name">${escapeHtml(l.exercise)}</div>
-        <div class="lift-item-sub">${d ? 'Done today' : `Last: ${liftFmt(l)} · ${liftAgo(l.date)}`}</div></div>
-        <span style="color:var(--text-3);font-size:${d ? 15 : 20}px;line-height:1;">${d ? '✓' : '+'}</span></div>`; }).join('')
-      : `<div class="empty-msg" style="padding:4px 0;">No ${day[1].toLowerCase()} exercises logged yet. Look one up above and it'll show here next time.</div>`);
+    const done = all.length - all.filter(l => !doneToday.has(liftKey(l.exercise))).length;
+    el.innerHTML = renderLiftRoutines() + `<div class="lift-day-head"><span class="section-title" style="margin:0;">Your ${label} exercises${done ? ` · ${done} done, ${list.length} left` : ` · ${list.length}`}</span><button class="lift-day-edit" onclick="toggleLiftDayEdit()">Edit</button></div>` +
+      (list.length ? list.map(liftPickRow).join('')
+      : `<div class="empty-msg" style="padding:4px 0;">${done ? `That's every ${label} exercise you've logged before. Nice work.` : `No ${label} exercises logged yet. Look one up above and it'll show here next time.`}</div>`);
     return;
   }
   let list = liftExerciseIndex();
@@ -8164,10 +8180,88 @@ function renderLiftRecents() {
     : `<button class="lift-recents-toggle" onclick="toggleLiftRecents()" aria-expanded="${open}"><span>Recent exercises · ${list.length}</span><span class="lift-chev${open ? ' open' : ''}">▾</span></button>`;
   if (!open) { el.innerHTML = routines + head; return; }
   el.innerHTML = routines + head +
-    list.map((l, i) => `<div class="lift-recent" onclick="pickLiftRecent(${i})">
-      <div style="min-width:0;"><div class="lift-item-name">${escapeHtml(l.exercise)}</div>
-      <div class="lift-item-sub">Last: ${liftFmt(l)} · ${liftAgo(l.date)}</div></div>
-      <span style="color:var(--text-3);font-size:20px;line-height:1;">+</span></div>`).join('');
+    list.map(liftPickRow).join('');
+}
+
+// One exercise to pick: what you did last on the left, today's target on the right
+function liftPickRow(l, i) {
+  const t = liftTargetFor(l);
+  return `<div class="lift-recent" onclick="pickLiftRecent(${i})">
+    <div style="min-width:0;"><div class="lift-item-name">${escapeHtml(l.exercise)}</div>
+    <div class="lift-item-sub">${liftFmt(l)} · ${liftAgo(l.date).replace(' days ago', 'd ago')}</div></div>
+    ${t ? `<div class="lift-tgt"><small>Target</small>${liftFmt(t)}</div>` : '<span style="color:var(--text-3);font-size:20px;line-height:1;">+</span>'}</div>`;
+}
+function liftTargetFor(l) {
+  if (liftIsWarmup(l)) return null;
+  const h = liftsFor(l.exercise).filter(x => x.date < liftDateStr()), last = h[h.length - 1];
+  const t = last && liftTarget(last, h[h.length - 2] || null, liftReadiness(liftDateStr()), h);
+  return t ? { ...t, unit: t.unit || last.unit, side: last.side, details: null } : null;
+}
+
+// ── Next up: what to train, from your own log (fixed rules, no AI) ──
+// The muscles that define each day, and a common starter exercise for any you've never logged.
+const NEXT_MAIN = { abs: ['upperAbs', 'lowerAbs', 'obliques'], legs: ['quads', 'hamstrings', 'calves'], glutes: ['glutes', 'abductors'],
+  back: ['lats', 'upperBack', 'biceps', 'rearDelt'], chest: ['lowerChest', 'upperChest', 'triceps', 'frontDelt', 'sideDelt'] };
+const NEXT_STARTER = { upperAbs: ['Cable Crunch', 'Core'], lowerAbs: ['Hanging Knee Raise', 'Core'], obliques: ['Side Plank', 'Core'], quads: ['Leg Press', 'Legs'], hamstrings: ['Leg Curl Machine', 'Legs'],
+  calves: ['Standing Calf Raise Machine', 'Legs'], glutes: ['Hip Thrust', 'Glutes'], abductors: ['Hip Abduction Machine', 'Glutes'], lats: ['Lat Pulldown', 'Back'], upperBack: ['Seated Cable Row', 'Back'],
+  biceps: ['Dumbbell Curl', 'Biceps'], rearDelt: ['Face Pull', 'Shoulders'], lowerChest: ['Chest Press Machine', 'Chest'], upperChest: ['Incline Dumbbell Press', 'Chest'], triceps: ['Cable Tricep Extension', 'Triceps'],
+  frontDelt: ['Shoulder Press Machine', 'Shoulders'], sideDelt: ['Dumbbell Lateral Raise', 'Shoulders'] };
+const daysApart = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+function liftNextUp(date) {
+  const work = _lifts.filter(l => l.date <= date && !liftIsWarmup(l));
+  if (!work.length) return null;
+  const today = work.filter(l => l.date === date);
+  const lastFor = k => work.reduce((m, l) => (l.date > m && liftRegions(l).p.includes(k) ? l.date : m), '');
+  const out = { finish: null, day: null };
+
+  // Mid-workout: a main muscle for this kind of day that's had nothing today and is 6+ days stale
+  if (today.length) {
+    const score = k => today.reduce((a, l) => a + (liftRegions(l).p.some(r => NEXT_MAIN[k].includes(r)) ? l.sets : 0), 0);
+    const picked = getLiftDay(), dk = NEXT_MAIN[picked] ? picked : Object.keys(NEXT_MAIN).sort((a, b) => score(b) - score(a))[0];
+    const hit = bodySets(today, liftIsWarmup);
+    if (today.reduce((a, l) => a + l.sets, 0) < 20 && score(dk) > 0) {
+      const gaps = NEXT_MAIN[dk].filter(k => !hit[k]).map(k => { const d = lastFor(k); return { k, days: d ? daysApart(d, date) : 999 }; })
+        .filter(x => x.days >= 6).sort((a, b) => b.days - a.days);
+      if (gaps.length) {
+        const g = gaps[0], known = liftExerciseIndex().filter(l => liftRegions(l).p.includes(g.k)), [n, mg] = known.length ? [known[0].exercise, known[0].muscle_group] : NEXT_STARTER[g.k];
+        out.finish = { region: g.k, days: g.days, exercise: n, muscle_group: mg, isNew: !known.length };
+      }
+    }
+  }
+
+  // Which day next: longest since trained, nudged by low sets over the last 7 days, with 48 hours' rest
+  const on = today.length ? addDaysStr(date, 1) : date;
+  const wk = bodySets(work.filter(l => l.date > addDaysStr(date, -7)), liftIsWarmup);
+  const days = Object.keys(NEXT_MAIN).map(k => {
+    const core = NEXT_MAIN[k].slice(0, k === 'glutes' ? 1 : 3), last = core.map(lastFor).sort().pop();
+    const sets = core.reduce((a, r) => a + (wk[r]?.sets || 0), 0) / core.length;
+    return { k, label: LIFT_DAYS.find(d => d[0] === k)[1], last, gap: last ? daysApart(last, on) : 30, sets };
+  }).filter(d => d.gap >= 2).sort((a, b) => (b.gap + Math.max(0, 10 - b.sets) / 5) - (a.gap + Math.max(0, 10 - a.sets) / 5));
+  if (days.length && !(on === date && getLiftDay())) out.day = { ...days[0], tomorrow: on !== date };
+  return out;
+}
+function openNextUp() {
+  const f = (liftNextUp(liftDateStr()) || {}).finish;
+  if (f) openLiftForm({ name: f.exercise, muscle_group: f.muscle_group, source: f.isNew ? 'Suggested' : 'Previously logged' });
+}
+function renderLiftNextUp(date) {
+  const el = document.getElementById('liftNextUp'); if (!el) return;
+  const n = date === todayStr() ? liftNextUp(date) : null;
+  if (!n || (!n.finish && !n.day)) { el.innerHTML = ''; return; }
+  const f = n.finish, d = n.day, rd = liftReadiness(date);
+  let h = '';
+  if (f) {
+    const idx = !f.isNew && liftExerciseIndex().find(l => l.exercise === f.exercise), t = idx && liftTargetFor(idx);
+    h += `<button class="next-row" onclick="openNextUp()"><span><span class="when">To finish today</span><b>${escapeHtml(f.exercise)}</b>
+      <span class="why">${BODY_LABELS[f.region]}: ${f.isNew ? 'nothing logged yet, so worth trying' : `last trained ${f.days} days ago`}</span></span>
+      ${t ? `<span class="lift-tgt"><small>Target</small>${liftFmt(t)}</span>` : '<span style="color:var(--text-3);font-size:20px;">+</span>'}</button>`;
+  }
+  if (d) {
+    const why = `${d.last ? `Last trained ${liftAgo(d.last)}` : 'Not logged yet'}${!d.tomorrow && rd && rd.level === 'easy' ? '. Recovery is low, so keep it light or rest' : ''}`;
+    h += d.tomorrow ? `<div class="next-row"><span><span class="when">Tomorrow</span><b>${d.label}</b><span class="why">${why}</span></span></div>`
+      : `<button class="next-row" onclick="setLiftDay('${d.k}')"><span><span class="when">Suggested today</span><b>${d.label}</b><span class="why">${why}</span></span><span style="color:var(--text-3);font-size:20px;">›</span></button>`;
+  }
+  el.innerHTML = `<div class="next-up"><div class="section-title" style="margin:0;">Next up</div>${h}</div>`;
 }
 
 function toggleLiftRecents() {
@@ -8307,7 +8401,7 @@ function openLiftForm(d) {
   const lastLine = !editing && last
     ? `<div class="lift-last">Last time: <b>${liftFmt(last)}</b>${last.rir != null ? ` · ${LIFT_RIR.find(x => x[0] === last.rir)?.[1] || last.rir} left` : ''} · ${liftAgo(last.date)}${best > 0 ? ` · Best ${liftNum(best)} lbs` : ''}</div>`
     : (!editing ? '<div class="lift-last">First time logging this one.</div>' : '');
-  const target = !editing ? liftTarget(last, hist[hist.length - 2] || null, liftReadiness(liftDateStr()), hist) : null;
+  const target = !editing && last && !liftIsWarmup(last) ? liftTarget(last, hist[hist.length - 2] || null, liftReadiness(liftDateStr()), hist) : null;
   if (target && last) { target.unit = target.unit || last.unit; target.side = last.side; }
   d.target = target;
   const targetBtn = target ? `<button class="lift-target" onclick="applyLiftTarget()">Target: <b>${liftFmt(target)}</b> — tap to use<span class="lift-target-why">${escapeHtml(target.why || '')}</span></button>` : '';
@@ -8329,7 +8423,7 @@ function openLiftForm(d) {
       </div>
       <div id="liftSetRows" class="lift-sets"></div>
       <button type="button" class="lift-sets-toggle" id="liftSetsToggle" onclick="toggleLiftSetRows()">Sets varied? Edit each set ▾</button>
-      <label class="lift-side"><input type="checkbox" id="liftSide" ${side ? 'checked' : ''} onchange="_liftDraft.side = this.checked; document.getElementById('liftSideNote').style.display = this.checked ? '' : 'none'"/> Each side <span>one arm or leg at a time, or alternating (e.g. 30 per side)</span></label>
+      <label class="lift-side"><input type="checkbox" id="liftSide" ${side ? 'checked' : ''} onchange="_liftDraft.side = this.checked; document.getElementById('liftSideNote').style.display = this.checked ? '' : 'none'"/> Each side <span style="flex-basis:auto;padding-left:0;margin-top:0;">one arm or leg at a time</span></label>
       ${unit === 'sec' || liftIsWarmup({ exercise: d.name }) ? '' : '<div id="liftRir" class="lift-rir"></div>'}
       <div class="result-actions">
         <button class="confirm-btn" id="liftSaveBtn" onclick="saveLift()">${editing ? 'Save changes' : '+ Add to workout'}</button>
@@ -9004,7 +9098,7 @@ function bodySets(lifts, isWarmup) {
   return out;
 }
 
-let _bodyView = null, _bodySel = null; // null view = automatic (Today when the day has lifts)
+let _bodyView = null, _bodySel = null; // null view = This week
 const BODY_SIL = 'M100 60 C94 60 92 64 92 68 C84 74 74 78 64 82 C52 86 46 96 45 110 C43 128 40 146 37 162 C33 182 29 204 25 226 C23 234 18 240 15 248 C13 254 17 262 24 258 C29 254 31 246 33 238 C38 218 45 196 50 176 C54 160 58 142 61 128 C63 150 64 172 64 192 C62 206 59 220 58 240 C57 262 58 282 61 300 C61 316 58 334 60 352 C62 368 64 382 64 394 C60 400 58 406 64 410 C72 412 82 412 85 406 C86 398 84 390 84 380 C86 360 88 340 88 320 C88 304 90 290 92 272 C94 258 96 246 100 236 Z';
 const BODY_FRONT = {
   sideDelt: 'M55 87 C49 91 46 100 46 114 C49 112 52 110 56 108 C55 102 54 95 55 87 Z',
@@ -9051,7 +9145,7 @@ function renderLiftMuscles(date) {
   if (!el) return;
   const from = liftWeekStart(date), to = liftLocalDate(new Date(new Date(from + 'T12:00:00').getTime() + 6 * 86400000));
   const dayLifts = _lifts.filter(l => l.date === date && !liftIsWarmup(l));
-  const view = _bodyView || (dayLifts.length ? 'day' : 'week');
+  const view = _bodyView || 'week';
   const week = view === 'week';
   const data = bodySets(week ? _lifts.filter(l => l.date >= from && l.date <= to) : dayLifts, liftIsWarmup);
   const fillFor = k => { const d = data[k]; if (!d || !d.sets) return null; return week ? bodyShade(d.sets) : d.primary ? '#0F6E56' : '#8FCAB1'; };
