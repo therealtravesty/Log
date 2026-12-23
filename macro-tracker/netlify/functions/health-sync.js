@@ -233,3 +233,5 @@ exports.handler = async (event) => {
     return json(500, { error: e.message, message: `Lōg sync failed: ${e.message.slice(0, 120)}` });
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

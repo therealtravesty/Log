@@ -664,3 +664,5 @@ Write the check-in now.`.replace(/\n{3,}/g, '\n\n');
     return json(500, { error: e.message || 'Internal error' });
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

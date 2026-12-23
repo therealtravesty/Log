@@ -199,3 +199,5 @@ Return ONLY this JSON (no markdown, no text after it):
     return json(500, { error: e.name === 'AbortError' ? 'Lookup timed out — try again' : e.message });
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

@@ -11,3 +11,5 @@ exports.handler = async (event) => {
     return json(200, await syncGarmin({ profileId: profile_id, days, end }));
   } catch (e) { return json(500, { error: e.name === 'AbortError' ? 'Garmin took too long; try again' : e.message }); }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

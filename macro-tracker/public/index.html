@@ -1037,6 +1037,16 @@
   .lift-chev { font-size: 14px; transition: transform 0.2s; }
   .lift-chev.open { transform: rotate(180deg); }
   .cardio-src { font-size: 10px; padding: 2px 7px; border-radius: 10px; background: var(--bg); color: var(--text-3); border: 0.5px solid var(--border-med); font-weight: 400; }
+  #passLock { position: fixed; inset: 0; z-index: 100000; background: var(--bg); display: flex; justify-content: center; padding: calc(18vh + env(safe-area-inset-top, 0px)) 28px 0; }
+  #passLock form { width: 100%; max-width: 320px; text-align: center; }
+  #passLock .pl-logo { font-size: 44px; font-weight: 500; letter-spacing: -0.02em; color: var(--text); margin-bottom: 28px; }
+  #passLock .pl-logo span { color: #4a7c43; }
+  #passLock label { display: block; font-size: 16px; color: var(--text); margin-bottom: 12px; }
+  #passLock #passInput { width: 100%; box-sizing: border-box; height: 50px; font-size: 18px; text-align: center; border: 0.5px solid var(--border-med); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+  #passLock .pl-err { min-height: 20px; font-size: 13px; color: var(--red-text, #b3392f); margin: 8px 0; }
+  #passLock button { width: 100%; height: 48px; border: none; border-radius: 24px; background: var(--text); color: var(--bg); font: 500 16px 'DM Sans', system-ui, sans-serif; cursor: pointer; }
+  #passLock button:disabled { opacity: 0.6; }
+  #passLock p { font-size: 13px; color: var(--text-3); margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -1800,6 +1810,49 @@
 <div class="toast"id="toast"></div>
 
 <script>
+// ── Passcode lock ─────────────────────────────────────────────────
+// The server answers 401 until this device has entered the passcode once; after that a
+// cookie goes along with every request. Anything that was waiting simply carries on.
+const _rawFetch = window.fetch.bind(window);
+let _unlocking = null;
+window.fetch = async (input, init) => {
+  const res = await _rawFetch(input, init);
+  if (res.status !== 401 || res.headers.get('X-Log-Auth') !== 'required') return res;
+  await askPasscode();
+  return _rawFetch(input, init);
+};
+function askPasscode() {
+  if (_unlocking) return _unlocking;
+  _unlocking = new Promise(resolve => {
+    const el = document.createElement('div');
+    el.id = 'passLock';
+    el.innerHTML = `<form autocomplete="on"><div class="pl-logo">L<span>ō</span>g</div>
+      <label for="passInput">Enter your passcode</label>
+      <input type="text" name="username" value="Log" autocomplete="username" style="display:none" aria-hidden="true" tabindex="-1"/>
+      <input id="passInput" type="password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"/>
+      <div class="pl-err" role="alert"></div>
+      <button type="submit">Unlock</button>
+      <p>You only need to do this once on this device.</p></form>`;
+    document.body.appendChild(el);
+    const form = el.querySelector('form'), inp = el.querySelector('#passInput'), err = el.querySelector('.pl-err'), btn = el.querySelector('button');
+    setTimeout(() => inp.focus(), 50);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (!inp.value.trim() || btn.disabled) return;
+      btn.disabled = true; btn.textContent = 'Checking…'; err.textContent = '';
+      try {
+        const r = await _rawFetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: inp.value }) });
+        if (r.ok) { el.remove(); _unlocking = null; resolve(); return; }
+        err.textContent = r.status === 401 ? "That's not it. Try again." : 'Something went wrong. Try again.';
+        inp.select();
+      } catch (_) { err.textContent = "Can't reach Lōg. Check your connection."; }
+      btn.disabled = false; btn.textContent = 'Unlock';
+    };
+  });
+  return _unlocking;
+}
+
+
 // ── API helpers ──────────────────────────────────────────────────
 // (offline-aware api() defined after PWA setup below)
 

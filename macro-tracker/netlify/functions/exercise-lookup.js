@@ -66,3 +66,5 @@ In the note field, state the MET value used, the body weight used, and assumed d
     return { statusCode: 500, body: JSON.stringify({ error: msg }) };
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

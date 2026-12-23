@@ -113,3 +113,5 @@ ${imageData ? 'Give up to 2 alternatives: the next most likely exercises for thi
     return json(500, { error: e.name === 'AbortError' ? 'Request timed out — try again' : e.message });
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

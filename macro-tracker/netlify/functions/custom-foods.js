@@ -186,3 +186,5 @@ exports.handler = async (event) => {
     return json(500, { error: e.message || 'Internal error' });
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

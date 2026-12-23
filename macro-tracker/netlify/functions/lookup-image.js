@@ -185,3 +185,5 @@ ${FOOD}`;
     body: JSON.stringify(parsed)
   };
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

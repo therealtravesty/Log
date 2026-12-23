@@ -27,3 +27,5 @@ exports.handler = async (event) => {
     return err(e.message);
   }
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

@@ -41,9 +41,11 @@ exports.handler = async (event) => {
   const out = {};
   await Promise.all(Object.entries(PARTS).map(async ([key, [mod, params]]) => {
     try {
-      const res = await HANDLERS[mod].handler({ httpMethod: 'GET', queryStringParameters: params(q), headers: {}, body: null });
+      const res = await HANDLERS[mod].handler.inner({ httpMethod: 'GET', queryStringParameters: params(q), headers: {}, body: null });
       if (res && res.statusCode === 200) out[key] = JSON.parse(res.body);
     } catch (_) { /* leave it out; the app falls back for this piece */ }
   }));
   return { statusCode: 200, headers, body: JSON.stringify(out) };
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock

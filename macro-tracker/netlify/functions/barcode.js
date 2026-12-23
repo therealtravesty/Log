@@ -108,7 +108,7 @@ exports.handler = async (event) => {
   if (off?.name || off?.productName) {
     try {
       const lookup = require('./lookup');
-      const res = await lookup.handler({ httpMethod: 'POST', body: JSON.stringify({
+      const res = await lookup.handler.inner({ httpMethod: 'POST', body: JSON.stringify({
         query: `1 serving of ${off.name} (UPC ${code}). Use the brand's official product name and the label's serving size.` }) });
       const d = JSON.parse(res.body || '{}');
       if (res.statusCode === 200 && d.calories != null && d.source_url && d.confidence !== 'low') {
@@ -127,3 +127,5 @@ exports.handler = async (event) => {
     source: 'Open Food Facts', source_url: off.url, confidence: off.perServing ? 'medium' : 'low', quality, sources_checked: checked,
     note: off.perServing ? 'Crowd-sourced data' : 'Per 100 g, this product has no serving size listed; check the package' });
 };
+
+exports.handler = require('./auth').guard(exports.handler); // passcode lock
