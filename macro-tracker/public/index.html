@@ -1003,6 +1003,12 @@
     .bm-sil { fill: #2F2E2B; stroke: #55534E; } .bm-reg { stroke: #2F2E2B; } .bm-reg.none, .bm-none-dot { fill: #45433F; background: #45433F; } .bm-reg.sel { stroke: #E8F5EE; }
   }
   .lift-target { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; text-align: left; font: 500 13px 'DM Sans', system-ui, sans-serif; color: var(--text); background: var(--surface); border: 0.5px dashed var(--amber); border-radius: var(--radius); cursor: pointer; }
+  .lift-rir { margin: 14px 0 16px; }
+  .lift-rir-label { font-size: 13px; color: var(--text); margin-bottom: 6px; }
+  .lift-rir-label span { font-size: 11px; color: var(--text-3); }
+  .lift-rir-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .lift-rir-opts button { height: 40px; border: 0.5px solid var(--border-med); border-radius: var(--radius); background: var(--surface); color: var(--text-2); font: 500 14px 'DM Mono', monospace; cursor: pointer; }
+  .lift-rir-opts button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   .lift-target-why { display: block; font-size: 11px; font-weight: 400; color: var(--text-2); margin-top: 3px; }
   .lift-ready { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--radius); border: 0.5px solid var(--border-med); background: var(--surface); border-left: 3px solid var(--green); }
   .lift-ready.hold { border-left-color: var(--amber); }
@@ -7925,7 +7931,9 @@ function normLift(r) {
     // unit column: 'reps' | 'sec' (reps holds seconds per set), with '_side' when the number is per side
     unit: String(r.unit || '').startsWith('sec') ? 'sec' : 'reps', side: r.side != null ? !!r.side : /_side$/.test(String(r.unit || '')),
     // Per-set reps/weight when the sets weren't all the same (sets/reps/weight then hold the heaviest set)
-    details: liftDetailsNorm(r.set_details ?? r.details) };
+    details: liftDetailsNorm(r.set_details ?? r.details),
+    // Reps left in the tank on the hardest set: 0, 2 (= 1–2), 3 (= 3 or more); null = not recorded
+    rir: r.rir == null ? null : Number(r.rir) };
 }
 function liftDetailsNorm(v) {
   if (!Array.isArray(v) || v.length < 2) return null;
@@ -8297,9 +8305,9 @@ function openLiftForm(d) {
   const best = Math.max(0, ...hist.map(l => l.weight));
   const muscle = liftTagFor({ exercise: d.name, muscle_group: d.muscle_group || last?.muscle_group || '' });
   const lastLine = !editing && last
-    ? `<div class="lift-last">Last time: <b>${liftFmt(last)}</b> · ${liftAgo(last.date)}${best > 0 ? ` · Best ${liftNum(best)} lbs` : ''}</div>`
+    ? `<div class="lift-last">Last time: <b>${liftFmt(last)}</b>${last.rir != null ? ` · ${LIFT_RIR.find(x => x[0] === last.rir)?.[1] || last.rir} left` : ''} · ${liftAgo(last.date)}${best > 0 ? ` · Best ${liftNum(best)} lbs` : ''}</div>`
     : (!editing ? '<div class="lift-last">First time logging this one.</div>' : '');
-  const target = !editing ? liftTarget(last, hist[hist.length - 2] || null, liftReadiness(liftDateStr())) : null;
+  const target = !editing ? liftTarget(last, hist[hist.length - 2] || null, liftReadiness(liftDateStr()), hist) : null;
   if (target && last) { target.unit = target.unit || last.unit; target.side = last.side; }
   d.target = target;
   const targetBtn = target ? `<button class="lift-target" onclick="applyLiftTarget()">Target: <b>${liftFmt(target)}</b> — tap to use<span class="lift-target-why">${escapeHtml(target.why || '')}</span></button>` : '';
@@ -8322,17 +8330,30 @@ function openLiftForm(d) {
       <div id="liftSetRows" class="lift-sets"></div>
       <button type="button" class="lift-sets-toggle" id="liftSetsToggle" onclick="toggleLiftSetRows()">Sets varied? Edit each set ▾</button>
       <label class="lift-side"><input type="checkbox" id="liftSide" ${side ? 'checked' : ''} onchange="_liftDraft.side = this.checked; document.getElementById('liftSideNote').style.display = this.checked ? '' : 'none'"/> Each side <span>one arm or leg at a time, or alternating (e.g. 30 per side)</span></label>
+      ${unit === 'sec' || liftIsWarmup({ exercise: d.name }) ? '' : '<div id="liftRir" class="lift-rir"></div>'}
       <div class="result-actions">
         <button class="confirm-btn" id="liftSaveBtn" onclick="saveLift()">${editing ? 'Save changes' : '+ Add to workout'}</button>
         <button class="discard-btn" onclick="closeLiftForm()">Cancel</button>
       </div>
     </div>`;
+  if (d.rir === undefined) d.rir = editing ? editing.rir : null; // asked fresh each session
+  renderLiftRir();
   // Editing (or repeating) a workout with varied sets opens straight into the per-set rows
   const det = (editing && editing.details) || (!editing && prefill && prefill.details && (prefill.unit || 'reps') === unit ? prefill.details : null);
   d.setRows = det ? det.map(x => ({ ...x })) : null;
   renderLiftSetRows();
   document.getElementById('liftResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+
+// ── Effort: reps left in the tank (optional) ──
+const LIFT_RIR = [[0, '0'], [2, '1–2'], [3, '3+']];
+function renderLiftRir() {
+  const el = document.getElementById('liftRir'), d = _liftDraft; if (!el || !d) return;
+  el.innerHTML = `<div class="lift-rir-label">Reps left in the tank? <span>optional · on your hardest set</span></div>
+    <div class="lift-rir-opts" role="group" aria-label="Reps left in the tank">${LIFT_RIR.map(([v, t]) =>
+      `<button type="button" class="${d.rir === v ? 'on' : ''}" aria-pressed="${d.rir === v}" onclick="setLiftRir(${v})">${t}</button>`).join('')}</div>`;
+}
+function setLiftRir(v) { if (!_liftDraft) return; _liftDraft.rir = _liftDraft.rir === v ? null : v; renderLiftRir(); }
 
 // ── Per-set rows (when the sets weren't all the same) ──
 function readLiftGrid() {
@@ -8431,7 +8452,7 @@ async function saveLift() {
     if (!rows.length) { showToast(d.unit === 'sec' ? 'Add seconds' : 'Add reps'); return; }
     const top = liftTopSet(rows); sets = rows.length; reps = top.reps; weight = top.weight;
   }
-  const set_details = details;
+  const set_details = details, rir = d.unit === 'sec' ? null : d.rir ?? null;
   const unit = d.unit === 'sec' ? 'sec' : 'reps', side = !!document.getElementById('liftSide')?.checked, unitCol = liftUnitCol(unit, side);
   if (reps < 1) { showToast(unit === 'sec' ? 'Add seconds' : 'Add reps'); return; }
   // Keep one name per exercise so progress stays together
@@ -8442,14 +8463,14 @@ async function saveLift() {
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   try {
     if (d.editId) {
-      await api(`lifts?id=${d.editId}`, { method: 'PATCH', body: { exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details } });
+      await api(`lifts?id=${d.editId}`, { method: 'PATCH', body: { exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details, rir } });
       const row = _lifts.find(l => l.id === d.editId);
-      if (row) Object.assign(row, { exercise, muscle_group, sets, reps, weight, unit, side, details });
+      if (row) Object.assign(row, { exercise, muscle_group, sets, reps, weight, unit, side, details, rir });
       showToast('Updated');
     } else {
-      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details } });
+      const res = await api('lifts', { method: 'POST', body: { profile_id: activeProfileId, date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details, rir } });
       const saved = Array.isArray(res) ? res[0] : res;
-      const entry = normLift({ id: (saved && saved.id) || Date.now(), date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details });
+      const entry = normLift({ id: (saved && saved.id) || Date.now(), date: liftDateStr(), exercise, muscle_group, sets, reps, weight, unit: unitCol, set_details, rir });
       _lifts.push(entry);
       showToast(isLiftPR(entry) ? `New PR — ${liftNum(weight)} lbs on ${exercise}` : `Logged ${exercise}`);
     }
@@ -8817,17 +8838,23 @@ function isCoreLift(l) { return /^core$/i.test(String(l.muscle_group || '').trim
 function liftTagFor(l) { return (isCoreLift(l) && coreTarget(l.exercise || l.name)) || l.muscle_group || ''; }
 // Daily/weekly "lbs" totals skip core work: weight-stack ab machines inflate them
 function liftTotalVol(list) { return list.reduce((a, l) => a + (isCoreLift(l) ? 0 : liftVol(l)), 0); }
-const liftStep = w => (w < 50 ? 2.5 : 5);
-// Big multi-joint lifts work in 6–8 reps during a cut; everything else stays at 10–12.
+// How much to add: about 5% on lower-body main lifts, 2.5% on upper-body ones (5 lb minimum),
+// and the smallest usual step on everything else.
+const LIFT_LOWER_RE = /squat|leg press|deadlift|\brdl\b|lunge|hip thrust|hack|step[- ]?up/i;
+function liftStepFor(l) {
+  if (!liftIsCompound(l.exercise)) return l.weight < 50 ? 2.5 : 5;
+  return Math.max(5, Math.round((l.weight * (LIFT_LOWER_RE.test(l.exercise) ? 0.05 : 0.025)) / 5) * 5);
+}
+// Big multi-joint lifts work in 6–10 reps; everything else in 10–15.
 const LIFT_ISOLATION_RE = /tricep|curl|\bfly|flye|raise|kickback|extension|pushdown|crunch|calf|shrug|pec deck|face pull/i;
-const LIFT_COMPOUND_RE = /press|bench|row|squat|deadlift|\brdl\b|lunge|split squat|hip thrust|pull[- ]?up|chin[- ]?up|lat pull|hack|step[- ]?up/i;
+const LIFT_COMPOUND_RE = /press|chest machine|bench|row|squat|deadlift|\brdl\b|lunge|split squat|hip thrust|pull[- ]?up|chin[- ]?up|lat pull|hack|step[- ]?up/i;
 function liftIsCompound(name) { const n = String(name || ''); return LIFT_COMPOUND_RE.test(n) && !LIFT_ISOLATION_RE.test(n); }
 // Warm-up / conditioning moves don't count as working sets for a muscle group.
 const LIFT_WARMUP_RE = /jumping jack|jump rope|skipping|high knee|butt kick|arm circle|burpee|mountain climber|jog|warm[- ]?up|stretch|foam roll/i;
 function liftIsWarmup(l) { return LIFT_WARMUP_RE.test(String(l.exercise || '')) || (!(l.weight > 0) && l.reps >= 30 && /full/i.test(String(l.muscle_group || ''))); }
 // Targets (double progression), held back when last session slipped or recovery says so.
 // Main lifts: 6–8 reps, add weight at 8 and drop 2 reps. Others: 10–12, add weight at 12 and drop to 10.
-function liftTarget(last, prev, readiness) {
+function liftTarget(last, prev, readiness, hist) {
   if (!last) return null;
   if (last.unit === 'sec') {
     const same = { sets: last.sets, reps: last.reps, weight: last.weight, unit: 'sec' };
@@ -8837,28 +8864,44 @@ function liftTarget(last, prev, readiness) {
     return { ...same, reps: last.reps + add, why: `Hold ${add} seconds longer per set` };
   }
   const compound = liftIsCompound(last.exercise);
+  const [lo, hi] = compound ? [6, 10] : [10, 15];
   const same = { sets: last.sets, reps: last.reps, weight: last.weight };
+  const lighter = () => { const st = last.weight < 50 ? 2.5 : 5; return Math.max(st, Math.min(last.weight - st, Math.round((last.weight * 0.9) / st) * st)); };
   if (readiness && readiness.level === 'easy') {
     if (!(last.weight > 0)) return { ...same, reps: Math.max(1, last.reps - 2), why: 'Lighter day: recovery is low (' + readiness.flags.join(', ') + ')' };
-    const step = liftStep(last.weight), w = Math.max(step, Math.floor((last.weight * 0.9) / step) * step);
-    return { ...same, weight: w, why: 'Lighter day: about 10% off, because ' + readiness.flags.join(', ') };
+    return { ...same, weight: lighter(), why: 'Lighter day: about 10% off, because ' + readiness.flags.join(', ') };
   }
   if (readiness && readiness.level === 'hold') return { ...same, why: 'Match last time: ' + readiness.flags[0] };
-  // Last session slipped (fewer reps at the same or heavier weight)? Consolidate before adding more.
-  if (prev && last.weight >= prev.weight && last.reps < prev.reps) return { ...same, why: `Match last time: reps dropped from ${prev.reps} to ${last.reps}, so own this weight first` };
-  if (!(last.weight > 0)) return { ...same, reps: last.reps + 1, why: 'One more rep than last time' };
-  const step = liftStep(last.weight);
-  if (compound) {
-    if (last.reps >= 8) {
-      const reps = Math.max(6, Math.min(8, last.reps - 2));
-      return { sets: last.sets, reps, weight: last.weight + step, why: last.reps > 8
-        ? `Main lift: heavier sets of 6–8 hold strength best on a cut. Add ${step} lbs and aim for ${reps}`
-        : `You hit 8 reps, so add ${step} lbs and aim for ${reps}` };
-    }
-    return { ...same, reps: last.reps + 1, why: 'Main lift (6–8 range): one more rep, then add weight at 8' };
+
+  if (!(last.weight > 0)) {
+    if (last.rir === 0) return { ...same, why: 'You went to failure last time, so match it and try to finish with 1–2 reps left' };
+    return last.rir === 3 ? { ...same, reps: last.reps + 2, why: 'You had 3+ reps left, so add two' } : { ...same, reps: last.reps + 1, why: 'One more rep than last time' };
   }
-  if (last.reps >= 12) return { sets: last.sets, reps: 10, weight: last.weight + step, why: `You hit ${last.reps} reps, so add ${step} lbs and go back to 10` };
-  return { ...same, reps: last.reps + 1, why: 'One more rep than last time (add weight once you reach 12)' + (readiness ? ' · recovery looks good' : '') };
+
+  // Estimated strength puts different weight × rep combos on one scale, so adding weight
+  // and doing fewer reps isn't mistaken for a bad session.
+  const est = l => l.weight * (1 + l.reps / 30);
+  if (prev && ((last.weight === prev.weight && last.reps < prev.reps) || (last.weight > prev.weight && est(last) < est(prev) * 0.95)))
+    return { ...same, why: `Match last time: ${last.weight === prev.weight ? `reps dropped from ${prev.reps} to ${last.reps}` : 'that jump cost you a lot of reps'}, so own this weight first` };
+
+  const heavier = lead => {
+    const step = liftStepFor(last), w = last.weight + step;
+    const eq = Math.round((est(last) / w - 1) * 30) + (last.rir === 3 ? 1 : 0); // reps that match last time's effort
+    const reps = Math.max(lo, Math.min(hi - 1, eq));
+    return { sets: last.sets, reps, weight: w, why: `${lead}, so add ${liftNum(step)} lbs and aim for ${reps}` };
+  };
+  if (last.rir === 3) return heavier('You had 3+ reps left');
+  if (last.reps >= hi) return heavier(`You hit ${last.reps} reps, ${last.reps > hi ? 'past ' : ''}the top of the ${lo}–${hi} range`);
+
+  // Three sessions without progress
+  const recent = (hist || []).slice(-3);
+  const stuck = recent.length === 3 && recent.every(l => l.weight > 0 && l.unit !== 'sec') && Math.max(est(recent[1]), est(recent[2])) <= est(recent[0]);
+  if (last.rir === 0) return stuck
+    ? { ...same, weight: lighter(), why: 'Stuck for 3 sessions and hitting failure: drop about 10%, then build back up' }
+    : { ...same, why: 'You went to failure last time, so repeat this and try to finish with 1–2 reps left' };
+  return { ...same, reps: last.reps + 1, why: stuck
+    ? 'Same numbers 3 sessions running: push for one more rep, and log how many you had left'
+    : `One more rep (${lo}–${hi} range), then add weight at ${hi}` };
 }
 function applyLiftTarget() {
   const t = _liftDraft?.target;

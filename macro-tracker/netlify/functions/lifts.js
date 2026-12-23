@@ -17,6 +17,7 @@ function clean(body) {
   if (body.weight !== undefined)      row.weight = Math.max(0, Math.round(num(body.weight) * 10) / 10);
   if (body.note !== undefined)        row.note = String(body.note || '').slice(0, 200);
   if (body.unit !== undefined)        row.unit = ['reps', 'sec', 'reps_side', 'sec_side'].includes(body.unit) ? body.unit : 'reps'; // sec: reps holds seconds; _side: number is per side
+  if (body.rir !== undefined)         row.rir = [0, 2, 3].includes(body.rir) ? body.rir : null; // reps left in the tank: 0, 2 = 1–2, 3 = 3+
   if (body.set_details !== undefined) {
     // Per-set [{reps, weight}] when the sets differed; null otherwise
     const d = Array.isArray(body.set_details) ? body.set_details.slice(0, 20)
