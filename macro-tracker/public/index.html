@@ -43,6 +43,7 @@
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: calc(1.25rem + env(safe-area-inset-top, 0px)) 1rem calc(110px + env(safe-area-inset-bottom, 0px)); }
   .container { max-width: 700px; margin: 0 auto; }
 
@@ -3723,6 +3724,27 @@ function unlockPageScroll() {
   Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '' });
   window.scrollTo(0, _lockY);
 }
+// iPhone bug: after the keyboard, camera or photo picker closes, Safari can keep
+// the page shifted for touches, so buttons on a pinned sheet look right but don't
+// respond (Dec 2026: "+ Add to log" did nothing until the sheet was reopened).
+// Releasing and re-pinning the page at the same spot resets it, with no visible change.
+let _repin = 0;
+function repinPage() {
+  clearTimeout(_repin);
+  _repin = setTimeout(() => {
+    if (!_locked || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return; // keyboard in use
+    const y = _lockY;
+    unlockPageScroll();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (_locked || !document.body.classList.contains('sheet-open')) return; // closed or reopened meanwhile
+      lockPageScroll(); _lockY = y; document.body.style.top = `-${y}px`;
+      fitSheetToViewport();
+    }));
+  }, 350); // after the keyboard has finished sliding away
+}
+document.addEventListener('focusout', repinPage);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) repinPage(); });
+window.addEventListener('focus', repinPage);
 
 function openLogSheet(meal, tab) {
   closeOpenRow();
@@ -4324,7 +4346,8 @@ async function handleBarcode(raw) {
 function fitSheetToViewport() {
   const vv = window.visualViewport, sh = document.getElementById('logSheet');
   if (!vv || !sh) return;
-  const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  const gap = window.innerHeight - vv.height - vv.offsetTop;
+  const kb = gap > 100 ? gap : 0; // iOS can leave a small gap behind after the keyboard closes
   sh.style.bottom = kb + 'px';
   sh.style.maxHeight = Math.round((kb ? vv.height - 8 : vv.height * 0.88)) + 'px';
 }
@@ -5117,6 +5140,7 @@ function resizeAndEncodeImage(file, maxPx) {
 }
 
 function renderFoodResult(food, servingLabel, sourceText, isInternal) {
+  repinPage();
   const resultArea = document.getElementById('resultArea');
   const retryBtn = isInternal
     ? `<button class="result-retry" onclick="lookupFood('internal')">Search online instead</button>`
@@ -5361,7 +5385,7 @@ function scaleEditServings(foodId, val) {
 }
 
 async function confirmAdd() {
-  if (!pendingFood) return;
+  if (!pendingFood) { showToast('That result expired — look it up again'); return; }
   // Pick up any edits made to the result card inputs
   const rCalEl = document.getElementById('re_cal');
   if (rCalEl) {
@@ -5392,7 +5416,7 @@ async function confirmAdd() {
   }
   const meal = getActiveMealTab() || 'uncategorized';
   pendingFood.isDrink = document.getElementById('re_is_drink')?.checked || false;
-  const btn = document.querySelector('.confirm-btn');
+  const btn = document.querySelector('#resultArea .confirm-btn');
   if (btn) { btn.textContent = 'Saving...'; btn.disabled = true; }
   try {
     await addFoodNow(pendingFood, meal);
