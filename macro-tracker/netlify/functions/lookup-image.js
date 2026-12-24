@@ -22,8 +22,10 @@ exports.handler = async (event) => {
   // phone couldn't decode the bars themselves)
   const PKG = `These ${images.length} photo${images.length === 1 ? '' : 's'} all show ONE packaged food product (different sides: front, barcode, Nutrition Facts, ingredients).
 Read everything that is visible and return ONLY a raw JSON array with exactly one object, no markdown:
-[{"name":"brand + product name as printed on the package, or empty","barcode":"digits under the barcode if fully readable, else empty","serving_size":"as printed, e.g. 1 bar (60g), or empty","label":null,"ingredients":null,"nova":null,"additives":null}]
+[{"name":"brand + product name as printed on the package, or empty","barcode":"digits under the barcode if fully readable, else empty","serving_size":"as printed, e.g. 1 bar (60g), or empty","servings_per_container":null,"net_weight":null,"label":null,"ingredients":null,"nova":null,"additives":null}]
 - "label": ONLY if a Nutrition Facts panel is visible, an object with the PER-SERVING values copied exactly: {"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"sat_fat_g":0,"sugar_g":0,"sodium_mg":0,"fiber_g":0}. Otherwise null. Never estimate.
+- "servings_per_container": the number printed on the Nutrition Facts panel ("about 4 servings per container" = 4, "3.5 servings" = 3.5). null if you can't read it.
+- "net_weight": the package's net weight or volume as printed, e.g. "4 oz (113g)". Never the serving size. null if you can't read it.
 - "ingredients": ONLY if the ingredients list is visible, the text as printed. Otherwise null.
 - "nova" and "additives": ONLY if the ingredients are visible. nova = NOVA group 1-4. additives = every additive as a short name with its E-number where one exists (e.g. "e955 sucralose", "e466 cellulose gum"). Otherwise null.
 - Use only what you can read. Leave anything unreadable empty or null.`;
@@ -61,6 +63,7 @@ ${userHint ? `THE USER SAYS: "${userHint.replace(/[`$]/g, '')}"
 - Copy every number exactly as printed: calories, protein, total carbohydrate, total fat, saturated fat, total sugars, sodium, dietary fiber.
 - serving_size = the label's serving size text (e.g. "3/4 cup (52g)").
 - name = the brand and product name if visible anywhere in the photo; otherwise "Packaged food (label)".
+- Also add "servings_per_container" (the number printed on the panel, e.g. "about 4" = 4) and "net_weight" (as printed, e.g. "4 oz (113g)") to the item; null for whichever you can't read.
 - note = "Nutrition label".
 
 ` : ''}Return ONLY a raw JSON array, no markdown, no explanation:

@@ -440,6 +440,12 @@
   .src-link { font-size: 11px; color: var(--blue); text-decoration: none; margin-left: 6px; white-space: nowrap; }
   .result-source-badge.conf-low { background: rgba(239,159,39,0.15); color: #B7791F; }
   .src-note { font-size: 11px; color: var(--text-3); margin: -4px 0 10px; line-height: 1.4; }
+  .pkg-row { display: flex; align-items: center; gap: 10px; margin: -2px 0 12px; padding: 8px 8px 8px 12px; border-radius: var(--radius); background: rgba(29,158,117,0.09); }
+  .pkg-row .pk-main { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
+  .pkg-row .pk-sub { font-size: 11px; color: var(--text-2); }
+  .pkg-use { height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: #0F6E56; color: #fff; font: 600 13px 'DM Sans', system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+  .pkg-use.on { background: var(--surface); color: var(--text); border: 0.5px solid var(--border-med); }
+  .pkg-row input { width: 82px; height: 36px; padding: 0 10px; font-size: 16px; border: 0.5px solid var(--border-med); border-radius: var(--radius); background: var(--surface); color: var(--text); font-family: 'DM Mono', monospace; outline: none; }
   .alt-box { margin-top: 10px; background: rgba(55,138,221,0.08); }
   .lib-sum { font-size: 14px; font-weight: 600; margin: 2px 0 4px; }
   .lib-hint { font-size: 12px; color: var(--text-3); line-height: 1.45; margin-bottom: 6px; }
@@ -4053,12 +4059,17 @@ function showPackageResult(ph, code, db) {
   main.quality = photoQ || (dbOk ? db.quality : null) || null;
   main.barcode = code || null;
   main.sources_checked = [...(L || photoQ ? ['Package photo'] : []), ...((dbOk && db.sources_checked) || (code ? ['USDA', 'Open Food Facts'] : []))];
+  main.servings_per_container = Number(ph.servings_per_container) || null;
+  main.net_weight = ph.net_weight || (db && db.net_weight) || null;
+  main.ask_package = true;
   main.alternatives = [];
   const notes = [];
   if (L && dbOk) {
-    const off = Math.abs(L.calories - db.calories) > Math.max(10, db.calories * 0.1) || Math.abs((L.protein_g || 0) - (db.protein_g || 0)) >= 3;
+    // Compare gram for gram: the database may list a different serving size
+    const k = servingRatio(main.serving_size, db.serving_size);
+    const off = Math.abs(L.calories - db.calories * k) > Math.max(10, db.calories * k * 0.1) || Math.abs((L.protein_g || 0) - (db.protein_g || 0) * k) >= 3;
     if (off) { notes.push(`Your label: ${Math.round(L.calories)} kcal / ${Math.round(L.protein_g)}g P · ${db.source}: ${Math.round(db.calories)} kcal / ${Math.round(db.protein_g)}g P. Using your label.`); main.alternatives = [{ ...db, name: `${db.name} (${db.source})` }]; }
-    else notes.push(`Matches ${db.source}`);
+    else notes.push(`Matches ${db.source}${k !== 1 ? ' gram for gram' : ''}`);
   } else if (L) notes.push(code ? 'Barcode not in USDA or Open Food Facts; using your label' : 'From your label');
   else notes.push(ph.kind ? 'No label in the photos; nutrition from ' + db.source : 'Barcode read on your phone; nutrition from ' + db.source);
   if (photoQ) notes.push('ingredients from your photo');
@@ -4576,8 +4587,10 @@ function renderSimilarCheck(food, similar) {
   if (!area || !similar.length) return;
   const pct = (a, b) => b ? Math.round((a - b) / b * 100) : 0;
   const ref = similar[0];
-  const calGap = pct(food.cal, ref.cal), proGap = food.pro - ref.pro;
-  const off = Math.abs(calGap) > 20 || (Math.abs(proGap) >= 5 && Math.abs(pct(food.pro, ref.pro)) > 25);
+  // Gram for gram when both servings list grams (a 28g bag isn't "more" than a 21g one)
+  const k = servingRatio(food.servingLabel, ref.servingLabel), perG = k !== 1 ? ' gram for gram' : '';
+  const calGap = pct(food.cal, ref.cal * k), proGap = food.pro - ref.pro * k;
+  const off = Math.abs(calGap) > 20 || (Math.abs(proGap) >= 5 && Math.abs(pct(food.pro, ref.pro * k)) > 25);
   const rows = similar.map((f, i) => `<div class="sim-row">
       <div class="sim-main"><div class="sim-name">${escapeHtml(f.name)}</div><div class="sim-sub">${escapeHtml(f.servingLabel || '1 serving')}</div></div>
       <div class="sim-nums"><b>${f.cal}</b> kcal<br>${f.pro}g P</div>
@@ -4586,8 +4599,8 @@ function renderSimilarCheck(food, similar) {
   const box = document.createElement('div');
   box.className = 'sim-box' + (off ? ' off' : '');
   box.innerHTML = `<div class="sim-head">${off
-      ? `⚠︎ ${Math.abs(calGap)}% ${calGap > 0 ? 'more' : 'fewer'} calories than your saved <b>${escapeHtml(ref.name)}</b>. Products in the same line are usually close, so check the package, or tap <b>Use</b> to start from your numbers.`
-      : `Close to similar foods you've logged before (within ${Math.max(Math.abs(calGap), 1)}% on calories).`}</div>${rows}`;
+      ? `⚠︎ ${Math.abs(calGap)}% ${calGap > 0 ? 'more' : 'fewer'} calories${perG} than your saved <b>${escapeHtml(ref.name)}</b>. Products in the same line are usually close, so check the package, or tap <b>Use</b> to start from your numbers.`
+      : `Close to similar foods you've logged before (within ${Math.max(Math.abs(calGap), 1)}% on calories${perG}).`}</div>${rows}`;
   window._similarFoods = similar;
   area.insertBefore(box, area.firstChild); // above the card, so you see it before adding
 }
@@ -4597,14 +4610,16 @@ function useSimilarMacros(i) {
   const f = window._similarFoods?.[i]; if (!f) return;
   const sv = document.getElementById('re_servings');
   const mult = parseFloat(sv?.value) || 1;
-  const base = { cal: f.cal, pro: f.pro, carb: f.carb, fat: f.fat, satFat: f.satFat || 0, sug: f.sug || 0, sod: f.sod || 0, fib: f.fib || 0 };
+  const k = servingRatio(pendingFood?.servingLabel, f.servingLabel); // their numbers, at this card's serving size
+  const base = Object.fromEntries(['cal', 'pro', 'carb', 'fat', 'satFat', 'sug', 'sod', 'fib'].map(m => [m, Math.round((f[m] || 0) * k)]));
   window._baseMacros = { ...base };
   for (const [k, v] of Object.entries(base)) {
     const el = document.getElementById('re_' + k);
     if (el) el.value = Math.round(v * mult);
   }
-  document.querySelectorAll('.sim-use').forEach((b, j) => { b.textContent = j === i ? 'Using' : 'Use'; b.classList.toggle('on', j === i); });
-  showToast(`Using ${f.name}'s numbers — adjust if needed`);
+  document.querySelectorAll('#resultArea .sim-box:not(.alt-box) .sim-use').forEach((b, j) => { b.textContent = j === i ? 'Using' : 'Use'; b.classList.toggle('on', j === i); });
+  updatePackageRow();
+  showToast(`Using ${f.name}'s numbers${k !== 1 ? ', scaled to this serving size' : ''} — adjust if needed`);
 }
 
 // Renders a lookup: the main result card, where it came from, other sources
@@ -4622,6 +4637,7 @@ function showLookupResult(data, query) {
   window._lastSource = data.source || data.note || 'Estimate';
   window._lookupData = data; window._lookupQuery = query;
   renderFoodResult(pendingFood, data.serving_size || '1 serving', data.source || 'Estimate', false);
+  addPackageRow(data);
   addResultBadge();
   // Source line: name, link, confidence, what was checked
   const badge = document.querySelector('#resultArea .result-source-badge');
@@ -4680,7 +4696,7 @@ function useAlternative(i) {
   const alt = d.alternatives[i];
   const { alternatives, ...main } = d;
   const others = alternatives.filter((_, j) => j !== i);
-  showLookupResult({ ...d, ...alt, confidence: alt.source_url ? 'medium' : 'low', note: '', alternatives: [main, ...others].slice(0, 3) }, window._lookupQuery);
+  showLookupResult({ ...d, ...alt, servings_per_container: alt.servings_per_container ?? null, confidence: alt.source_url ? 'medium' : 'low', note: '', alternatives: [main, ...others].slice(0, 3) }, window._lookupQuery);
   showToast(`Switched to ${alt.name}`);
 }
 
@@ -4927,6 +4943,7 @@ async function lookupFoodFromImage(input) {
       window._lastSource = item.note || 'Image scan';
       window._internalMatch = null;
       renderFoodResult(pendingFood, item.serving_size || '1 serving', item.note || 'Image scan', false);
+      if (window._photoMode === 'label') addPackageRow({ ...item, ask_package: true });
     } else {
       _scannedItems = items.map((item, i) => ({ ...item, _idx: i, _dismissed: false }));
       openImageScanModal();
@@ -5243,6 +5260,78 @@ function scaleServings(val) {
   document.getElementById('re_sug').value    = Math.round(b.sug    * mult);
   document.getElementById('re_sod').value    = Math.round(b.sod    * mult);
   document.getElementById('re_fib').value    = Math.round(b.fib    * mult);
+  updatePackageRow();
+}
+
+// ── "I ate the whole package" ──
+// Grams (or ml) in a serving or net-weight text: "1oz (28g/about 28 pieces)" → 28,
+// "4 oz" → 113, "1 lb 2 oz" → 510. 0 when there's no weight in it.
+function gramsIn(text) {
+  const t = String(text || '').toLowerCase().replace(/(\d),(\d{3})/g, '$1$2');
+  const n = re => { const m = t.match(re); return m ? parseFloat(m[1]) : 0; };
+  const metric = n(/(\d*\.?\d+)\s*(?:g|grams?|gr|grm|ml)\b/);
+  if (metric) return metric;
+  const big = n(/(\d*\.?\d+)\s*(?:kg|l|liters?|litres?)\b/);
+  if (big) return big * 1000;
+  const fl = n(/(\d*\.?\d+)\s*fl\.?\s*oz/);
+  if (fl) return fl * 29.57;
+  return n(/(\d*\.?\d+)\s*(?:lbs?|pounds?)\b/) * 453.6 + n(/(\d*\.?\d+)\s*(?:oz|ounces?)\b/) * 28.35;
+}
+// Labels round (1 oz is printed as 28g), so 4 oz ÷ 28g should read 4, not 4.1
+function servingsIn(net, per) {
+  const n = net / per, half = Math.round(n * 2) / 2;
+  return Math.abs(n - half) / n < 0.03 ? half : Math.round(n * 10) / 10;
+}
+// How much bigger serving a is than serving b (1 when either has no weight)
+function servingRatio(a, b) {
+  const x = gramsIn(a), y = gramsIn(b);
+  return x && y && Math.abs(x - y) > 0.5 ? x / y : 1;
+}
+// Adds the row under "Serving size". Count printed on the label wins; otherwise
+// net weight ÷ serving weight; otherwise it asks for the net weight.
+function addPackageRow(d) {
+  window._pkg = null;
+  const anchor = document.getElementById('re_servings')?.closest('div');
+  if (!anchor) return;
+  const per = gramsIn(d.serving_size), net = gramsIn(d.net_weight), printed = Number(d.servings_per_container) || 0;
+  // Remember the package weight, so switching to a source with another serving size still works
+  if (!d.net_weight && printed && per && window._lookupData === d) d.net_weight = `${Math.round(printed * per)} g`;
+  let count = printed, from = 'from the label';
+  if (!count && per && net >= per * 0.9) { count = servingsIn(net, per); from = `${d.net_weight} package`; }
+  if (!count && !(d.ask_package && per)) return;
+  window._pkg = { count, from, per };
+  const row = document.createElement('div');
+  row.className = 'pkg-row'; row.id = 'pkgRow';
+  anchor.after(row);
+  updatePackageRow();
+}
+function updatePackageRow() {
+  const row = document.getElementById('pkgRow'), p = window._pkg;
+  if (!row || !p) return;
+  if (!p.count) {
+    if (row.querySelector('input')) return;
+    row.innerHTML = `<div class="pk-main">Ate the whole package?<div class="pk-sub">Enter the net weight from the front</div></div>
+      <input id="pkgNet" type="text" placeholder="4 oz" aria-label="Net weight, for example 4 oz or 113 g" autocomplete="off" onkeydown="if (event.key === 'Enter') setPackageWeight()">
+      <button class="pkg-use" onclick="setPackageWeight()">Go</button>`;
+    return;
+  }
+  if (Math.abs(p.count - 1) < 0.1) { row.innerHTML = '<div class="pk-main">The whole package is 1 serving</div>'; return; }
+  const now = parseFloat(document.getElementById('re_servings')?.value) || 1, on = Math.abs(now - p.count) < 0.01;
+  const cal = Math.round((window._baseMacros?.cal || 0) * p.count);
+  row.innerHTML = `<div class="pk-main">Whole package: <b>${fmtServings(p.count)} servings</b><div class="pk-sub">${cal.toLocaleString()} kcal · ${escapeHtml(p.from)}</div></div>
+    <button class="pkg-use${on ? ' on' : ''}" onclick="setPackageServings(${on ? 1 : p.count})">${on ? 'Back to 1' : 'Ate it all'}</button>`;
+}
+function setPackageServings(n) {
+  const el = document.getElementById('re_servings'); if (!el) return;
+  el.value = n; scaleServings(n);
+}
+function setPackageWeight() {
+  const p = window._pkg, raw = (document.getElementById('pkgNet')?.value || '').trim();
+  if (!p || !raw) return;
+  const text = /^[\d.]+$/.test(raw) ? raw + ' oz' : raw, net = gramsIn(text);
+  if (!net || net < p.per * 0.9) { showToast(net ? "That's less than one serving — check the net weight" : 'Try something like 4 oz or 113 g'); return; }
+  Object.assign(p, { count: servingsIn(net, p.per), from: `${text} package` });
+  setPackageServings(p.count);
 }
 
 function scaleEditServings(foodId, val) {
