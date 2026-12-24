@@ -1,13 +1,4 @@
-async function fetchWithTimeout(url, options, ms = 20000) {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), ms);
-  try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
-    return res;
-  } finally {
-    clearTimeout(id);
-  }
-}
+const claude = require('../lib/claude');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method Not Allowed' };
@@ -99,39 +90,21 @@ ${PKG}
 ${FOOD}`;
   const prompt = mode === 'auto' ? AUTO : mode === 'package' ? PKG : mode === 'barcode' ? BAR : FOOD;
 
-  // Models get retired over time (this is what broke photo lookups), so try the
-  // newest first and fall back if one is no longer available (404).
-  const MODELS = ['claude-sonnet-5-5', 'claude-sonnet-4-5', 'claude-haiku-4-5-20251001'];
-  let res;
-  for (const model of MODELS) {
-    res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 3000,
-        messages: [{
-          role: 'user',
-          content: [
-            ...images.map(im => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } })),
-            { type: 'text', text: prompt }
-          ]
-        }]
-      })
-    });
-    if (res.status !== 404) break;
-  }
+  let out;
+  try { out = await claude.askClaude(claude.SMART, {
+    max_tokens: 5000,
+    messages: [{
+      role: 'user',
+      content: [
+        ...images.map(im => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } })),
+        { type: 'text', text: prompt }
+      ]
+    }]
+  }, { totalMs: 23000 }); }
+  catch (e) { return { statusCode: 500, body: JSON.stringify({ error: e.name === 'AbortError' ? 'Request timed out — try again' : e.message }) }; }
+  if (!out.data) return { statusCode: 500, body: JSON.stringify({ error: `API error ${out.err}` }) };
 
-  if (!res.ok) {
-    const err = await res.text();
-    return { statusCode: 500, body: JSON.stringify({ error: `API error ${res.status}: ${err}` }) };
-  }
-
-  const data = await res.json();
+  const data = out.data;
   const raw = (data.content || []).map(b => b.text || '').join('').trim();
 
   // Pull every COMPLETE {...} object out of text, even if the answer was cut off

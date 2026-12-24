@@ -15,7 +15,7 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
-const MODELS = ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001']; // first that works
+const claude = require('../lib/claude');
 
 // Outdoor walks/hikes support the step goal; everything else is a workout.
 // Works for Strava sport_types ("Walk", "Hike") and Apple Health names
@@ -620,28 +620,14 @@ ${notes ? notes : '(none provided)'}
 
 Write the check-in now.`.replace(/\n{3,}/g, '\n\n');
 
-    // ── Call Claude (newest model first, older one as a fallback) ──
-    let aData = null, lastErr = '';
-    // Thinking off: the newer model otherwise spends most of its output budget reasoning
-    // out of sight, and the written check-in gets cut off (Dec 2026: 2,000 tokens out,
-    // ~300 of them visible). If a model doesn't accept the setting, retry it without.
-    const callClaude = (model, noThinking) => fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model, max_tokens: 2500, ...(noThinking ? { thinking: { type: 'disabled' } } : {}), system: systemPrompt, messages: [{ role: 'user', content: dataBlock }] }),
-    });
-    for (const model of MODELS) {
-      let aRes = await callClaude(model, true);
-      if (aRes.status === 400) {
-        const t = await aRes.text();
-        if (/thinking/i.test(t)) aRes = await callClaude(model, false);
-        else { lastErr = `400: ${t.slice(0, 200)}`; continue; }
-      }
-      if (aRes.ok) { aData = await aRes.json(); aData._model = model; break; }
-      lastErr = `${aRes.status}: ${(await aRes.text()).slice(0, 200)}`;
-      if (![400, 404].includes(aRes.status)) break; // only fall back when the model itself is unavailable
-    }
-    if (!aData) return json(500, { error: `Claude API error ${lastErr}` });
+    // ── Call Claude (newest model first, older ones as a fallback) ──
+    // The newest model always thinks a little out of sight, so the cap leaves room for
+    // that plus the check-in (Dec 2026: thinking once ate the budget and cut it off).
+    const out = await claude.askClaude(claude.SMART,
+      { max_tokens: 5000, system: systemPrompt, messages: [{ role: 'user', content: dataBlock }] },
+      { totalMs: 23000 });
+    if (!out.data) return json(500, { error: `Claude API error ${out.err}` });
+    const aData = out.data;
     let message = (aData.content || []).map(b => b.text || '').join('').trim();
     // If it still ran out of room, end at the last complete sentence rather than mid-thought
     if (aData.stop_reason === 'max_tokens') {
@@ -655,7 +641,7 @@ Write the check-in now.`.replace(/\n{3,}/g, '\n\n');
     return json(200, {
       message,
       generated_at: new Date().toISOString(),
-      model: aData._model,
+      model: out.model,
       data_summary: { current_weight: latest?.lbs ?? null, rate_28d: rate28, workout_days_this_week: weeks[0].workoutDays, food_days_30d: f30.days },
       tokens: { in: aData.usage?.input_tokens, out: aData.usage?.output_tokens },
       stop: aData.stop_reason, blocks: (aData.content || []).map(b => b.type),

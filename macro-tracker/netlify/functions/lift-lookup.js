@@ -6,12 +6,7 @@
 // `known` is the list of exercises already in the log, so the same lift keeps
 // the same name every time (progress charts group by name).
 
-async function fetchWithTimeout(url, options, ms = 22000) {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), ms);
-  try { return await fetch(url, { ...options, signal: controller.signal }); }
-  finally { clearTimeout(id); }
-}
+const claude = require('../lib/claude');
 
 const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -65,25 +60,13 @@ ${imageData ? 'Give up to 2 alternatives: the next most likely exercises for thi
       : instructions;
 
     // Photos go to the stronger vision model; typed names stay on the fast one
-    const models = imageData ? ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001'] : ['claude-haiku-4-5-20251001'];
-    let res;
-    // Stay inside the 26s function limit: ~15s for the photo model, the rest for the fallback
-    const budgets = imageData ? [15000, 9000] : [22000];
-    let lastErr;
-    for (let i = 0; i < models.length; i++) {
-      try {
-        res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model: models[i], max_tokens: 1200, messages: [{ role: 'user', content }] }),
-        }, budgets[i]);
-        if (res.ok) break;
-      } catch (e) { lastErr = e; res = null; }
-    }
-    if (!res) throw lastErr || new Error('Lookup failed');
-    if (!res.ok) return json(500, { error: `API error ${res.status}: ${(await res.text()).slice(0, 200)}` });
+    // (a photo that takes over 15s is retried on the fast one)
+    const out = await claude.askClaude(imageData ? claude.SMART : claude.FAST,
+      { max_tokens: 3000, messages: [{ role: 'user', content }] },
+      imageData ? { totalMs: 24000, slowMs: 15000 } : { totalMs: 22000 });
+    if (!out.data) return json(500, { error: `API error ${out.err}` });
 
-    const data = await res.json();
+    const data = out.data;
     const raw = (data.content || []).map(b => b.text || '').join('').trim();
     // Take the last complete {...} in the reply, in case any reasoning text came before it
     let parsed = null;

@@ -21,8 +21,7 @@
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const USDA_KEY = process.env.USDA_API_KEY;
-// Newest first; fall back if a model has been retired (404)
-const MODELS = ['claude-sonnet-5-5', 'claude-sonnet-4-5', 'claude-haiku-4-5-20251001'];
+const claude = require('../lib/claude');
 
 const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -105,22 +104,11 @@ function extractJson(raw) {
 }
 
 async function askClaude(prompt, useWeb) {
-  let lastErr = '';
-  for (const model of MODELS) {
-    const body = { model, max_tokens: 1800, messages: [{ role: 'user', content: prompt }] };
-    if (useWeb) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }];
-    const res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(body),
-    }, 20000);
-    if (res.ok) return { data: await res.json(), model };
-    lastErr = `${res.status}: ${(await res.text()).slice(0, 300)}`;
-    if (res.status === 404) continue;                 // model retired → next
-    if (useWeb && res.status === 400 && /web_search|tool/i.test(lastErr)) return { webUnavailable: true, err: lastErr };
-    break;
-  }
-  return { err: lastErr };
+  const body = { max_tokens: 4000, messages: [{ role: 'user', content: prompt }] };
+  if (useWeb) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }];
+  const out = await claude.askClaude(claude.SMART, body, { totalMs: 20000 });
+  if (!out.data && useWeb && out.status === 400 && /web_search|tool/i.test(out.err)) return { webUnavailable: true, err: out.err };
+  return out;
 }
 
 exports.handler = async (event) => {
